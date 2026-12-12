@@ -317,6 +317,34 @@
         <p class="hint">Moves the whole image or model. One-shots also play in Rig mode so you can preview them. Turn around stays turned until you tap it again.</p>
       </div>
 
+      <!-- v2.8: export GIF / MP4 / sprite sheet / PNG frames / snapshot -->
+      <div class="group" id="exportGroup">
+        <div class="grouphd"><span>📤 Export</span><span class="val" id="exVal">GIF</span></div>
+        <div class="pillrow" id="exFormat"></div>
+        <div id="exTimed">
+          <div class="slider" style="margin-top:12px"><div class="sliderhd"><label>Length</label><span class="num mono" id="exLenN">3.0 s</span></div><input type="range" id="exLen" min="5" max="200" value="30" data-k="10"></div>
+          <div class="row2" style="margin-top:2px"><button class="btn" id="exLoop">🔁 Loop helper</button></div>
+          <p class="hint" id="exLoopHint" style="margin-top:6px">Finds a length where all your motions line up, so it repeats with no jump.</p>
+          <div class="subhd">Frame rate</div>
+          <div class="pillrow" id="exFps"></div>
+        </div>
+        <div class="subhd">Size</div>
+        <div class="pillrow" id="exSize"></div>
+        <div class="subhd">Area</div>
+        <div class="pillrow" id="exArea"></div>
+        <div class="subhd">Background</div>
+        <div class="pillrow" id="exBg"></div>
+        <div class="pillrow" style="margin-top:8px"><button class="pill" id="exAtmo" aria-pressed="true">Include atmosphere</button></div>
+        <p class="hint" id="exNote"></p>
+        <button class="btn primary wide" id="exGo" style="margin-top:6px">Export</button>
+        <div class="exprog" id="exProg"><div class="exbar"><i id="exBar"></i></div><span id="exProgTxt">0%</span><button class="clearlink" id="exCancel">cancel</button></div>
+        <div class="exresult" id="exResult">
+          <div class="exprev" id="exPrev"></div>
+          <div class="exinfo" id="exInfo"></div>
+          <div class="row2"><button class="btn primary" id="exShare">📤 Share / Save</button><button class="btn" id="exDownload">⬇ Download</button></div>
+        </div>
+      </div>
+
       <!-- v2.3: saved moves you can reuse on any point or bone -->
       <div class="group">
         <div class="grouphd"><span>Moves Library</span><span class="val" id="libCount">0</span></div>
@@ -397,6 +425,7 @@
 <script src="js/numinput.js"></script>
 <script src="js/view2d.js"></script>
 <script src="js/library.js"></script>
+<script src="js/export.js"></script>
 <script src="js/app.js"></script>
 <!-- 3D stage (ES module, loads Three.js only when you switch to Model (3D)) -->
 <script type="module" src="js/stage3d.js"></script>

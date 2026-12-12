@@ -7,9 +7,17 @@
 var tAcc=0, last=0, breeze=0;
 function frame(now){
   var dt=Math.min((now-last)/1000,0.05); last=now;
+  if(window.RS_exporting){ requestAnimationFrame(frame); return; }   // v2.8: the exporter draws frames itself
   var animate=(mode==="play");
   if(animate) tAcc+=dt*G.speed*1.7;
-  var t=tAcc, realT=now/1000;
+  renderScene(now,dt,tAcc,animate);
+  requestAnimationFrame(frame);
+}
+
+/* v2.8: draws one moment of the scene. Used by the live loop and by the exporter
+   (which steps t forward exactly one frame at a time). */
+function renderScene(now,dt,t,animate){
+  var realT=now/1000;
   var testT=realT*1.7*G.speed;      // "Test wiggle" runs on real time so it works while paused in Rig mode
 
   // whole-figure Actions (also read by the 3D module through RSBridge)
@@ -86,8 +94,6 @@ function frame(now){
     $("tintGlow").style.opacity=Math.max(0.3,Math.min(1,f)).toFixed(3);
   }
   drawParticles(dt,realT);
-
-  requestAnimationFrame(frame);
 }
 function hasWind(){ for(var i=0;i<handles.length;i++){ if(handles[i].motion==="wave"||handles[i].motion==="drift") return true; } return false; }
 

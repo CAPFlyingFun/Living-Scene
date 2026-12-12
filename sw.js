@@ -2,7 +2,7 @@
    Makes the app work offline. Every file below is saved on install.
    Bump VERSION with each release: the new worker installs, takes over,
    and the page reloads once onto the new version. */
-const VERSION = "2.7.2";
+const VERSION = "2.8.0";
 const CACHE = "living-scene-v" + VERSION;
 const FILES = [
   "./",
@@ -13,11 +13,13 @@ const FILES = [
   "js/areas2d.js",
   "js/core.js",
   "js/editor2d.js",
+  "js/export.js",
   "js/handles2d.js",
   "js/library.js",
   "js/mesh2d.js",
   "js/motion2d.js",
   "js/numinput.js",
+  "js/pwa.js",
   "js/render2d.js",
   "js/scene.js",
   "js/stage3d.js",
@@ -30,12 +32,13 @@ const FILES = [
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
+  "vendor/gifenc/gifenc.esm.js",
   "vendor/three/three.module.min.js",
   "vendor/three/addons/controls/OrbitControls.js",
   "vendor/three/addons/controls/TransformControls.js",
   "vendor/three/addons/loaders/GLTFLoader.js",
   "vendor/three/addons/utils/BufferGeometryUtils.js",
-  "js/pwa.js"
+  "vendor/mp4-muxer/mp4-muxer.mjs"
 ];
 
 self.addEventListener("install", e => {

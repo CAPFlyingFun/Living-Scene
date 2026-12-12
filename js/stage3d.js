@@ -789,8 +789,13 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     requestAnimationFrame(tick);
     const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
     if(B.kind()!=='3d') return;                       // 2D stage active: 3D sleeps
+    if(window.RS_exporting) return;                   // v2.8: the exporter renders frames itself
     fitRenderer();
-    const G=B.G(), playing=B.mode()==='play', t=B.time(), testT=now/1000*1.7*G.speed;
+    stepScene(now, dt, B.time(), B.mode()==='play', false);
+  }
+  /* v2.8: pose the model for one moment and draw it. exporting=true hides every editing helper. */
+  function stepScene(now, dt, t, playing, exporting){
+    const G=B.G(), testT=now/1000*1.7*G.speed;
     if(model){
       // 1) base pose: rest pose, or the saved-pose loop while playing
       if(playing && poses.length>=2) applyPoseLoop(t);
@@ -815,13 +820,38 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       shadow.scale.setScalar(Math.max(0.2,(modelW*1.6+0.2)*S*(1-Math.min(0.6,lift))));
       shadow.material.opacity=1-Math.min(0.7,lift);
     }
-    const showRig=!!model && showDots && (!playing || B.canEdit());   // 🦴 keeps dots visible in Play
+    const showRig=!exporting && !!model && showDots && (!playing || B.canEdit());   // 🦴 keeps dots visible in Play
     dots.visible=showRig; if(skelHelper) skelHelper.visible=showRig;
     if(showRig) updateDots();
-    updateRangeGizmo();
+    if(exporting){ rg.visible=false; tc.visible=false; } else { updateRangeGizmo(); tc.visible=true; }
     controls.update();
     renderer.render(scene,camera);
   }
+  /* hooks for the exporter (js/export.js) */
+  Object.assign(window.RS3D,{
+    canvas:()=>renderer.domElement,
+    renderAt:(t,dt,now,transparent)=>{
+      fitRenderer();
+      shadow.visible=!transparent;                  // no floor to sit on in a see-through export
+      stepScene(now, dt, t, true, true);
+      shadow.visible=true;
+      return renderer.domElement;
+    },
+    // repeat lengths (seconds) of everything that moves, for the loop helper
+    loopPeriods:()=>{
+      const G=B.G(), sp=Math.max(0.05,G.speed), P=[], w2p=w=>w>0?2*Math.PI/w:0;
+      for(const b of bones){
+        if(b.motion!=='none' && b.motion!=='shake'){
+          const w=1.7*sp*(b.freq||1); P.push(b.motion==='spin'?2*Math.PI/(w*Math.max(0.05,0.8*b.amp*G.intensity)):w2p(w));
+        }
+        for(const c of b.ch) if(c.speed) P.push(w2p(1.7*sp*c.speed));
+      }
+      if(poses.length>=2) P.push(poses.length*poseDur/sp);
+      if(mixer && clipIdx>=0 && clips[clipIdx]) P.push(clips[clipIdx].duration/sp);
+      return P.filter(p=>p>0.05);
+    },
+    hasModel:()=>!!model
+  });
   requestAnimationFrame(tick);
 
   restoreSaved();      // last model + its setup, or the demo figure

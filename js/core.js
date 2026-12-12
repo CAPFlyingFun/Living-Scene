@@ -2,7 +2,7 @@
    Shared state, placeholder figure, body-part presets, motion list, wave shapes and the range-channel engine + card UI (used by 2D and 3D).
    Plain script (no build step). Files share one global scope and load in order — see index.html. */
 "use strict";
-var APP_VERSION="2.7.2";   // bump with every release (also in sw.js)
+var APP_VERSION="2.8.0";   // bump with every release (also in sw.js)
 
 var $=function(id){return document.getElementById(id);};
 
