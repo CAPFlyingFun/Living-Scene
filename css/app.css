@@ -13,11 +13,17 @@ input[type=text],textarea{-webkit-user-select:text;user-select:text;-webkit-touc
   background:rgba(20,21,25,.8);border:1px solid var(--line);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;}
 .viewreset.show{display:inline-flex;align-items:center;}
 body.kind-3d .viewreset{display:none;}
-html,body{height:100%;margin:0;}
+/* v2.7.1: fill the WHOLE screen as a Home Screen app (same approach as TOTL / PocketForge).
+   --app-h is the real screen height, measured in js/viewport.js. html paints the background
+   edge to edge (under the status bar and home indicator) and the page never scrolls or bounces. */
+:root{--app-h:100dvh;}
+html{height:var(--app-h,100%);margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg);}
 body{
+  margin:0;position:fixed;top:0;left:0;right:0;height:var(--app-h);min-height:0;
+  overscroll-behavior:none;
   background:var(--bg);color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
-  overflow:hidden;display:flex;flex-direction:column;height:100dvh;
+  overflow:hidden;display:flex;flex-direction:column;
 }
 .mono{font-family:"SF Mono",ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;}
 
@@ -111,7 +117,7 @@ body.play-edit .bonesbtn{border-color:var(--ember);background:rgba(255,139,61,.2
 .scene .swatch{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
 .scene[aria-pressed="true"]{border-color:var(--ember);color:#fff;background:linear-gradient(180deg,rgba(255,139,61,.22),rgba(255,139,61,.08));}
 
-.panel{flex:0 0 auto;max-height:46dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+.panel{flex:0 0 auto;max-height:calc(var(--app-h,100dvh) * 0.46);overflow-y:auto;-webkit-overflow-scrolling:touch;
   background:var(--panel);border-top:1px solid var(--line);padding:6px 14px calc(env(safe-area-inset-bottom) + 20px);}
 @media(min-width:920px){ .panel{flex:0 0 350px;max-height:none;height:100%;border-top:none;border-left:1px solid var(--line);padding:16px 16px 40px;} }
 .group{padding:14px 0;border-bottom:1px solid var(--line);}

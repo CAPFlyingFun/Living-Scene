@@ -2,7 +2,7 @@
    Makes the app work offline. Every file below is saved on install.
    Bump VERSION with each release: the new worker installs, takes over,
    and the page reloads once onto the new version. */
-const VERSION = "2.7.0";
+const VERSION = "2.7.1";
 const CACHE = "living-scene-v" + VERSION;
 const FILES = [
   "./",
@@ -25,6 +25,7 @@ const FILES = [
   "js/transport.js",
   "js/undo.js",
   "js/view2d.js",
+  "js/viewport.js",
   "icons/apple-touch-icon.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
