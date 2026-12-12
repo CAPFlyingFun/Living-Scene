@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Living Scene · Rig Studio</title>
+<meta name="description" content="Animate images (2D mesh) and GLB models (3D bones) right on your phone. Works offline.">
+<meta name="theme-color" content="#0d0e11">
+<!-- PWA: installable, full screen from the Home Screen, works offline -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Living Scene">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<!-- Three.js lives in /vendor so 3D works with no signal -->
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body class="rigmode">
+
+  <div class="topbar">
+    <div class="brand"><span class="dot"></span>
+      <div style="min-width:0"><h1>Rig Studio</h1><small>2D mesh · 3D bones · <span id="appVer">v2.7.0</span></small></div>
+    </div>
+    <span class="topspace"></span>
+    <div class="seg" id="modeSeg">
+      <button id="segRig" aria-pressed="true">Rig</button>
+      <button id="segPlay" aria-pressed="false">Play</button>
+    </div>
+    <button class="iconbtn" id="presentBtn" title="Hide UI for recording">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+    </button>
+  </div>
+
+  <div class="note" id="rmNote">Reduced Motion is on, so Play starts paused-feeling. Everything still works — this is just a heads-up.</div>
+
+  <div class="shell">
+    <div class="stagewrap">
+      <button class="exitpresent" id="exitPresent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg></button>
+
+      <div class="stage" id="stage">
+        <div class="bg" id="bg"></div>
+        <canvas id="gl"></canvas>
+        <canvas id="gl3"></canvas><!-- v2: Three.js canvas for 3D models -->
+        <canvas id="fx"></canvas>
+        <div class="stagebadge" id="stageBadge"></div>
+        <button class="viewreset" id="viewReset">⟲ Reset view</button>
+        <div class="modebar" id="modebar"></div><!-- v2.7: place / draw controls -->
+        <div class="tint-hue" id="tintHue"></div>
+        <div class="tint-glow" id="tintGlow"></div>
+        <div class="vignette" id="vignette"></div>
+        <div class="grain" id="grain"></div>
+        <div class="rig" id="rig"><svg id="arrows"></svg></div>
+        <div class="webglfail" id="webglfail">This device blocked WebGL, which the mesh warp needs. Try another browser, or use the simpler whole-image tool instead.</div>
+
+        <div class="prompt" id="prompt">
+          <p class="big">A placeholder figure is rigged and ready.</p>
+          <p>Tap <b>Play</b> to see it move, or load your PNG and re-run Auto-rig.</p>
+        </div>
+
+        <div class="transport" id="transport">
+          <div class="tcol"><!-- v2.5: Play + 🦴 stacked in the top-left corner -->
+            <button class="play" id="playBtn"><svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></button>
+            <button class="bonesbtn" id="bonesBtn" title="Show / hide bones while playing">🦴</button>
+            <button class="ubtn" id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶</button>
+            <button class="ubtn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
+          </div>
+          <div class="scenes" id="scenes"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel">
+
+      <!-- v2: choose what you're animating -->
+      <div class="group">
+        <div class="grouphd"><span>Stage</span></div>
+        <div class="seg kindseg">
+          <button id="kind2d" aria-pressed="true">Image (2D)</button>
+          <button id="kind3d" aria-pressed="false">Model (3D)</button>
+        </div>
+      </div>
+
+      <!-- ===== 3D-only panels ===== -->
+      <div class="group k3d">
+        <div class="grouphd"><span>3D Model</span><span class="val" id="m3Name">—</span></div>
+        <button class="loadbtn" id="m3Load">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>
+          <span id="m3LoadTxt">Load GLB / GLTF model</span>
+        </button>
+        <input type="file" id="m3File" accept=".glb,.gltf">
+        <button class="clearlink" id="m3Demo">Use demo rigged figure</button>
+        <p class="hint" id="m3Status">Self-contained .glb works best. Your model and bone setup are saved on this device automatically. Works offline too.</p>
+        <div class="subhd">Built-in animations</div>
+        <div class="pillrow" id="m3Clips"><span class="hint" style="margin:0">None in this model.</span></div>
+      </div>
+
+      <div class="group k3d">
+        <div class="grouphd"><span>Bones</span><span class="val" id="m3BoneCount">0 bones</span></div>
+        <div class="bonelist" id="m3BoneList"><div class="empty">Load a model to see its bones.</div></div>
+        <!-- v2.3: select several bones -->
+        <div class="pillrow" style="margin-top:10px">
+          <button class="pill" id="m3MultiOn" aria-pressed="false">Multi-select</button>
+          <button class="pill" id="m3SelAll">All</button>
+          <button class="pill" id="m3SelNone">None</button>
+        </div>
+        <div class="pillrow" id="m3Groups" style="margin-top:8px"></div>
+        <div class="pillrow" style="margin-top:10px">
+          <button class="pill" id="m3Markers" aria-pressed="true">Show bone dots</button>
+          <button class="pill" id="m3Frame">Re-frame camera</button>
+        </div>
+        <!-- v2.2: share bone setups with other games that use the same skeleton -->
+        <div class="row2" style="margin-top:10px">
+          <button class="btn" id="m3Export">Export JSON</button>
+          <button class="btn" id="m3Import">Import JSON</button>
+        </div>
+        <input type="file" id="m3JsonFile" accept=".json,application/json">
+        <p class="hint">Tap a dot on the model or pick a bone from the list. Drag empty space to orbit, pinch to zoom, two fingers to pan.</p>
+      </div>
+
+      <div class="group k3d">
+        <div id="m3Editor" style="display:none">
+          <div class="editorhd"><span class="name" id="m3EdName">Bone</span>
+            <button class="clearlink" id="m3EdClose">done</button>
+          </div>
+          <div class="subhd" style="margin-top:0">Gizmo</div>
+          <div class="pillrow" id="m3Gizmo"></div>
+          <div class="subhd">Pose this bone</div>
+          <div class="slider"><div class="sliderhd"><label>Rotate X (bend)</label><span class="num mono" id="m3RXn">0°</span></div><input type="range" id="m3RX" min="-180" max="180" value="0"></div>
+          <div class="slider"><div class="sliderhd"><label>Rotate Y (twist)</label><span class="num mono" id="m3RYn">0°</span></div><input type="range" id="m3RY" min="-180" max="180" value="0"></div>
+          <div class="slider"><div class="sliderhd"><label>Rotate Z (tilt)</label><span class="num mono" id="m3RZn">0°</span></div><input type="range" id="m3RZ" min="-180" max="180" value="0"></div>
+          <div class="row2">
+            <button class="btn" id="m3ResetBone">Reset bone</button>
+            <button class="btn danger" id="m3ResetAll">Reset all</button>
+          </div>
+          <div class="subhd">Motion</div>
+          <div class="pillrow" id="m3Motion"></div>
+          <div class="slider" style="margin-top:14px"><div class="sliderhd"><label>Amount</label><span class="num mono" id="m3AmpN">1.0×</span></div><input type="range" id="m3Amp" min="0" max="300" value="100"></div>
+          <div class="slider"><div class="sliderhd"><label>Speed</label><span class="num mono" id="m3FrqN">1.0×</span></div><input type="range" id="m3Frq" min="10" max="400" value="100"></div>
+          <div class="slider"><div class="sliderhd"><label>Phase / delay</label><span class="num mono" id="m3PhN">0°</span></div><input type="range" id="m3Ph" min="0" max="360" value="0"></div>
+          <div id="m3Custom" style="display:none">
+            <div class="subhd">Custom · axis</div><div class="pillrow" id="m3Axis"></div>
+            <div class="subhd">Custom · wave shape</div><div class="pillrow" id="m3Wave"></div>
+          </div>
+          <!-- v2.2: stacked range channels (min/max from the normal angle, per axis) -->
+          <div class="subhd">Range channels · stack as many as you like</div>
+          <div id="m3Chans"></div>
+          <div class="pillrow" style="margin-top:4px">
+            <button class="pill" id="m3AddRot">+ Rotate</button>
+            <button class="pill" id="m3AddMove">+ Move</button>
+            <button class="pill" id="m3AddScale">+ Scale</button>
+            <button class="pill" id="m3AddRand">🎲 Random</button>
+            <button class="pill" id="m3Live" aria-pressed="false">Live preview</button>
+          </div>
+          <!-- v2.3: copy this bone's setup to every selected bone, with a ripple delay -->
+          <div id="m3MultiBox" style="display:none">
+            <div class="subhd">Selected bones · <span id="m3MultiN">0</span></div>
+            <div class="slider"><div class="sliderhd"><label>Stagger (delay down the chain)</label><span class="num mono" id="m3StagN">0°</span></div><input type="range" id="m3Stag" min="0" max="180" value="0"></div>
+            <button class="btn primary wide" id="m3CopySel">Copy motion + ranges to selected</button>
+          </div>
+          <p class="hint">Example: Rotate X, Min −10°, Max +5°, Speed ×0.9. Swings around the bone's normal angle. Set Motion to None to use only ranges. Tap 📐 on a channel to drag its range right on the model.</p>
+          <div class="row2" style="margin-top:12px">
+            <button class="btn" id="m3Test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg>Test wiggle</button>
+            <button class="btn" id="m3CopyMirror">Copy to mirror</button>
+          </div>
+        </div>
+        <p class="hint" id="m3NoSel" style="margin-top:0">No bone selected. Tap a dot on the model or pick one from the list.</p>
+      </div>
+
+      <div class="group k3d">
+        <div class="grouphd"><span>Poses</span><span class="val" id="m3PoseCount">0 poses</span></div>
+        <div class="row2">
+          <button class="btn primary" id="m3SavePose">Save pose</button>
+          <button class="btn danger" id="m3DelPose">Delete pose</button>
+        </div>
+        <div class="pillrow" id="m3Poses" style="margin-top:10px"></div>
+        <div class="slider" style="margin-top:12px;margin-bottom:2px"><div class="sliderhd"><label>Time per pose</label><span class="num mono" id="m3PoseDurN">1.2 s</span></div><input type="range" id="m3PoseDur" min="3" max="40" value="12"></div>
+        <p class="hint">Bend bones into a pose, tap Save pose, repeat. With 2+ poses, Play loops through them (bone motions still layer on top). Tap a pose to load it for editing.</p>
+      </div>
+
+      <!-- ===== 2D-only panels ===== -->
+      <div class="group k2d">
+        <div class="grouphd"><span>Character</span></div>
+        <button class="loadbtn" id="charLoad">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15l-5-5L5 21"/><path d="M21 5H3v14"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
+          <span id="charLoadTxt">Load character PNG</span>
+        </button>
+        <input type="file" id="charFile" accept="image/*">
+        <button class="clearlink" id="charClear" style="display:none">Remove &amp; use placeholder</button>
+        <p class="hint">Transparent PNG works best. After loading, tap Auto-rig, then drag the points onto your figure.</p>
+      </div>
+
+      <div class="group">
+        <div class="grouphd"><span>Orientation</span><button class="clearlink" id="rotReset" style="padding:0">reset</button></div>
+        <div class="row2">
+          <button class="btn" id="rotL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/></svg>−90°</button>
+          <button class="btn" id="rotR"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v4h-4"/></svg>+90°</button>
+          <button class="btn" id="flipH" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M17 8l4 4-4 4"/><path d="M7 8l-4 4 4 4"/></svg>Mirror</button>
+        </div>
+        <div class="slider" style="margin-top:12px;margin-bottom:2px">
+          <div class="sliderhd"><label>Fine rotation</label><span class="num mono" id="rotNum">0°</span></div>
+          <input type="range" id="rotSlider" min="-180" max="180" value="0">
+        </div>
+      </div>
+
+      <div class="group k2d">
+        <div class="grouphd"><span>Rig</span><span class="val" id="ptCount">0 points</span></div>
+        <button class="btn primary wide" id="autoRig">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v5m0 0l-4 6m4-6l4 6M7 10h10"/></svg>
+          Auto-rig from silhouette
+        </button>
+        <div class="row2" style="margin-top:8px">
+          <button class="btn" id="addPt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Point</button>
+          <button class="btn" id="addAnchor">⚓ Anchor</button>
+          <button class="btn" id="drawArea">✏️ Draw area</button>
+        </div>
+        <button class="clearlink" id="clearRig" style="margin-top:6px">clear all points</button>
+        <p class="hint" id="rigHint">Tap the stage to place a marker, drag it where you want, then tap ✓ Point or ⚓ Anchor. Anchors freeze that part of the image. Draw area outlines exactly what moves.</p>
+      </div>
+
+      <div class="group k2d" id="editorGroup">
+        <div id="editor">
+          <div class="editorhd"><span class="name" id="edName">Point</span>
+            <button class="clearlink" id="edClose">done</button>
+          </div>
+          <div id="ptOnly"><!-- v2.7: hidden for ⚓ anchors -->
+          <div class="subhd">Body part</div>
+          <div class="pillrow" id="nameRow"></div>
+          <div class="subhd">Motion</div>
+          <div class="pillrow" id="motionRow"></div>
+          <div class="slider" style="margin-top:14px">
+            <div class="sliderhd"><label>Amount</label><span class="num mono" id="ampNum">1.0×</span></div>
+            <input type="range" id="ampSlider" min="0" max="300" value="100">
+          </div>
+          <!-- v2: per-point timing -->
+          <div class="slider">
+            <div class="sliderhd"><label>Speed</label><span class="num mono" id="frqNum">1.0×</span></div>
+            <input type="range" id="frqSlider" min="10" max="400" value="100">
+          </div>
+          <div class="slider">
+            <div class="sliderhd"><label>Phase / delay</label><span class="num mono" id="phNum">0°</span></div>
+            <input type="range" id="phSlider" min="0" max="360" value="0">
+          </div>
+          <!-- v2: only shown when Motion = Custom -->
+          <div id="customBox" style="display:none">
+            <div class="subhd">Custom motion</div>
+            <div class="slider"><div class="sliderhd"><label>Direction</label><span class="num mono" id="angNum">-90°</span></div><input type="range" id="angSlider" min="-180" max="180" value="-90"></div>
+            <div class="slider"><div class="sliderhd"><label>Rotate</label><span class="num mono" id="crotNum">0°</span></div><input type="range" id="crotSlider" min="0" max="60" value="0"></div>
+            <div class="slider"><div class="sliderhd"><label>Scale</label><span class="num mono" id="sclNum">0%</span></div><input type="range" id="sclSlider" min="0" max="50" value="0"></div>
+            <div class="subhd">Wave shape</div>
+            <div class="pillrow" id="waveRow"></div>
+          </div>
+          <!-- v2.2: stacked range channels -->
+          <div class="subhd">Range channels · stack as many as you like</div>
+          <div id="chans2d"></div>
+          <div class="pillrow" style="margin-top:4px">
+            <button class="pill" id="ch2Move">+ Move</button>
+            <button class="pill" id="ch2Twist">+ Twist</button>
+            <button class="pill" id="ch2Scale">+ Scale</button>
+            <button class="pill" id="ch2Rand">🎲 Random</button>
+            <button class="pill" id="ch2Live" aria-pressed="false">Live preview</button>
+          </div>
+          <p class="hint">Min/Max are how far from the point's normal spot it can go. Set Motion to Pin to use only these ranges.</p>
+          <!-- v2: record your own movement -->
+          <div class="subhd">Record path</div>
+          <button class="btn rec wide" id="recBtn" aria-pressed="false">● Record path</button>
+          <div class="pillrow" id="pathModeRow" style="margin-top:8px"></div>
+          <p class="hint" id="pathHint">Tap Record, then drag this point on the stage. Let go to finish (max 8 s). Play repeats your drag.</p>
+          <button class="clearlink" id="pathClear" style="display:none">clear recorded path</button>
+          </div><!-- /ptOnly -->
+          <!-- v2.7: the area this point moves (or this anchor freezes), shown as a dashed outline -->
+          <div class="subhd">Area · dashed outline on the stage</div>
+          <div class="pillrow" id="areaRow"></div>
+          <div class="slider" id="radBox" style="margin-top:12px">
+            <div class="sliderhd"><label>Size</label><span class="num mono" id="radNum">20%</span></div>
+            <input type="range" id="radSlider" min="2" max="80" value="20">
+          </div>
+          <div id="ovalBox" style="display:none">
+            <div class="slider"><div class="sliderhd"><label>Oval height</label><span class="num mono" id="ovyNum">60%</span></div><input type="range" id="ovySlider" min="10" max="400" value="60"></div>
+            <div class="slider"><div class="sliderhd"><label>Oval turn</label><span class="num mono" id="ovrNum">0°</span></div><input type="range" id="ovrSlider" min="-180" max="180" value="0"></div>
+          </div>
+          <div id="polyBox" style="display:none">
+            <div class="slider"><div class="sliderhd"><label>Soft edge</label><span class="num mono" id="feaNum">3%</span></div><input type="range" id="feaSlider" min="0" max="25" value="3" step="0.5"></div>
+            <button class="btn wide" id="redrawArea">✏️ Redraw this shape</button>
+          </div>
+          <p class="hint" id="areaHint">Drag the knobs on the dashed outline to resize. Custom: drag corners, or drag a ＋ to add a corner.</p>
+          <div class="row2" style="margin-top:12px">
+            <button class="btn" id="testBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg>Test wiggle</button>
+            <button class="btn danger" id="delPt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2m-9 0v14h10V6"/></svg>Delete</button>
+          </div>
+        </div>
+        <p class="hint" id="noSel" style="margin-top:0">No point selected. Tap one on the stage, or add a point above.</p>
+      </div>
+
+      <div class="group k2d">
+        <div class="grouphd"><span>Mesh</span><span class="val" id="densVal">Medium</span></div>
+        <div class="slider" style="margin-bottom:2px">
+          <div class="sliderhd"><label>Detail</label><span class="num mono" id="densNum">22</span></div>
+          <input type="range" id="densSlider" min="10" max="40" value="22">
+        </div>
+      </div>
+
+      <!-- ===== shared panels (2D + 3D) ===== -->
+      <div class="group">
+        <div class="grouphd"><span>Actions</span><span class="val" id="actVal">—</span></div>
+        <div class="subhd" style="margin-top:0">Loop while playing</div>
+        <div class="pillrow" id="actLoopRow"></div>
+        <div class="subhd">One-shot · tap to trigger</div>
+        <div class="pillrow" id="actShotRow"></div>
+        <p class="hint">Moves the whole image or model. One-shots also play in Rig mode so you can preview them. Turn around stays turned until you tap it again.</p>
+      </div>
+
+      <!-- v2.3: saved moves you can reuse on any point or bone -->
+      <div class="group">
+        <div class="grouphd"><span>Moves Library</span><span class="val" id="libCount">0</span></div>
+        <div class="pillrow" id="libRow"></div>
+        <div class="row2" style="margin-top:10px">
+          <input type="text" class="txt" id="libName" placeholder="Name a new move" maxlength="40">
+          <button class="btn" id="libSave" style="flex:0 0 auto">Save selected</button>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <button class="btn" id="libExport">Export</button>
+          <button class="btn" id="libImport">Import</button>
+          <button class="btn danger" id="libDel" aria-pressed="false">Delete…</button>
+        </div>
+        <input type="file" id="libFile" accept=".json,application/json">
+        <p class="hint" id="libHint">Tap a move to add it to the selected point or bone (in 3D: every selected bone, using Stagger). Save selected stores that point's or bone's range channels. 2D and 3D moves convert where they can.</p>
+      </div>
+
+      <div class="group">
+        <div class="grouphd"><span>Background</span></div>
+        <div class="pillrow" id="bgRow"></div>
+        <button class="loadbtn" id="bgLoad" style="margin-top:10px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15l-5-5L5 21"/><path d="M21 5H3v14"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
+          <span id="bgLoadTxt">Load background image</span>
+        </button>
+        <input type="file" id="bgFile" accept="image/*">
+      </div>
+
+      <div class="group">
+        <div class="grouphd"><span>Atmosphere</span></div>
+        <div class="subhd" style="margin-top:0">Light</div>
+        <div class="pillrow" id="tintRow"></div>
+        <div class="subhd">Particles</div>
+        <div class="pillrow" id="fxRow"></div>
+        <div class="pillrow" style="margin-top:14px">
+          <button class="pill" id="vigToggle" aria-pressed="false">Vignette</button>
+          <button class="pill" id="grainToggle" aria-pressed="true">Film grain</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="grouphd"><span>Global</span></div>
+        <div class="slider">
+          <div class="sliderhd"><label>Overall intensity</label><span class="num mono" id="intNum">1.00×</span></div>
+          <input type="range" id="intensity" min="0" max="200" value="100">
+        </div>
+        <div class="slider">
+          <div class="sliderhd"><label>Speed</label><span class="num mono" id="spdNum">1.00×</span></div>
+          <input type="range" id="speed" min="20" max="200" value="100">
+        </div>
+        <div class="slider">
+          <div class="sliderhd"><label>Figure size</label><span class="num mono" id="szNum">100%</span></div>
+          <input type="range" id="size" min="40" max="140" value="100">
+        </div>
+        <div class="slider">
+          <div class="sliderhd"><label>Vertical position</label><span class="num mono" id="voNum">0</span></div>
+          <input type="range" id="voffset" min="-25" max="25" value="0">
+        </div>
+        <p class="hint">To save a clip: enter Present, then use your phone's screen recorder. Fully offline.</p>
+      </div>
+
+    </div>
+  </div>
+
+
+<!-- App scripts: plain JS, no build step. They share one global scope and must stay in this order. -->
+<script src="js/core.js"></script>
+<script src="js/mesh2d.js"></script>
+<script src="js/motion2d.js"></script>
+<script src="js/render2d.js"></script>
+<script src="js/areas2d.js"></script>
+<script src="js/handles2d.js"></script>
+<script src="js/editor2d.js"></script>
+<script src="js/transport.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/undo.js"></script>
+<script src="js/numinput.js"></script>
+<script src="js/view2d.js"></script>
+<script src="js/library.js"></script>
+<script src="js/app.js"></script>
+<!-- 3D stage (ES module, loads Three.js only when you switch to Model (3D)) -->
+<script type="module" src="js/stage3d.js"></script>
+<!-- Offline support -->
+<script src="js/pwa.js"></script>
+</body>
+</html>
