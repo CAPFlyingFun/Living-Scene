@@ -25,11 +25,17 @@ function distToPoly(x,y,P){
   }
   return Math.sqrt(best);
 }
+/* v2.7.2: by default a point is LOCAL — full strength in the middle, easing to exactly 0
+   just past its dashed outline, so the rest of the image stays still.
+   "Move whole image" points (h.whole) and anchors keep the wide soft falloff. */
+function smooth01(a,b,x){ var t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); }
 function areaWeight(h,ddx,ddy){
   var A=h.area||{shape:"circle"}, anchor=(h.type==="anchor"), sig=Math.max(1,h.rad*imgH), d2;
+  var local=(!anchor && !h.whole);
   if(A.shape==="poly" && A.pts && A.pts.length>2){
     if(pointInPoly(ddx,ddy,A.pts)) return 1;
     var d=distToPoly(ddx,ddy,A.pts), f=Math.max(1,(A.feather==null?0.03:A.feather)*imgH);
+    if(local) return 1-smooth01(0,f*1.5,d);              // soft edge, then nothing
     return Math.exp(-(d*d)/(f*f));
   }
   if(A.shape==="oval"){
@@ -37,10 +43,11 @@ function areaWeight(h,ddx,ddy){
     var lx=ddx*c+ddy*sn, ly=-ddx*sn+ddy*c, ry=Math.max(1,sig*(A.ry||1));
     d2=lx*lx/(sig*sig)+ly*ly/(ry*ry);
   } else d2=(ddx*ddx+ddy*ddy)/(sig*sig);
+  if(local) return 1-smooth01(0.35,1.12,Math.sqrt(d2));   // 1 inside, 0 just past the outline
   return anchor ? Math.exp(-d2*d2) : Math.exp(-d2);
 }
 function areaKey(h){
-  var A=h.area||{}; return (h.type||"")+"|"+h.rad+"|"+(A.shape||"c")+"|"+(A.ry||"")+"|"+(A.rot||"")+"|"+(A.feather==null?"":A.feather)+"|"+(A._v||0)+"|"+(A.pts?A.pts.length:0);
+  var A=h.area||{}; return (h.type||"")+"|"+(h.whole?"W":"L")+"|"+h.rad+"|"+(A.shape||"c")+"|"+(A.ry||"")+"|"+(A.rot||"")+"|"+(A.feather==null?"":A.feather)+"|"+(A._v||0)+"|"+(A.pts?A.pts.length:0);
 }
 // weights of one point/anchor for every mesh vertex, recomputed only when something changed
 function handleWeights(h){

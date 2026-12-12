@@ -23,6 +23,7 @@ function newHandleData(r){
     path:r.path||null, pathMode:r.pathMode||"pingpong",
     ch:(r.ch||[]).map(function(c){ return Object.assign({},c); }),   // v2.2 range channels
     type:r.type==="anchor"?"anchor":"point",                       // v2.7 ⚓ anchors freeze their area
+    whole:!!r.whole,                                                 // v2.7.2 move the whole image (off = local only)
     area:r.area?JSON.parse(JSON.stringify(r.area)):{shape:"circle"}, // v2.7 circle / oval / poly
     _testUntil:0, el:null};
 }

@@ -271,6 +271,11 @@
           <button class="clearlink" id="pathClear" style="display:none">clear recorded path</button>
           </div><!-- /ptOnly -->
           <!-- v2.7: the area this point moves (or this anchor freezes), shown as a dashed outline -->
+          <!-- v2.7.2: points are local by default; tick to let this one carry the whole picture -->
+          <div class="pillrow" id="wholeRow" style="margin-top:14px">
+            <button class="pill" id="wholeBtn" aria-pressed="false">🌐 Move whole image</button>
+          </div>
+          <p class="hint" id="wholeHint" style="margin-top:6px">Off: only this point's area moves; the rest of the image stays still.</p>
           <div class="subhd">Area · dashed outline on the stage</div>
           <div class="pillrow" id="areaRow"></div>
           <div class="slider" id="radBox" style="margin-top:12px">

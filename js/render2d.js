@@ -35,29 +35,37 @@ function frame(now){
     var hasAct=(AX.x||AX.y||AX.rot||aSX!==1||aSY!==1);
     // v2.7: each point's area weights (circle / oval / drawn shape) are cached per vertex,
     // and ⚓ anchors build a "freeze" mask that holds their part of the image still
+    // v2.7.2: LOCAL points (default) only move inside their own area; "Move whole image" points
+    // blend across the whole picture like before. Everything else stays still.
     var WL=[], MOV=[], ANC=[];
     for(var q=0;q<H;q++){ WL[q]=handleWeights(handles[q]); if(handles[q].type==="anchor") ANC.push(WL[q]); else MOV.push(q); }
     var vx=cols+1, vy=rows+1, k=0;
     for(var iy=0;iy<vy;iy++){
       for(var ix=0;ix<vx;ix++){
         var px=(ix/cols)*imgW, py=(iy/rows)*imgH;
-        var dx=0, dy=0, sw=0, rdx=0, rdy=0;
+        var gdx=0, gdy=0, gsw=0, grx=0, gry=0;   // whole-image points
+        var ldx=0, ldy=0, lsw=0, lrx=0, lry=0;   // local points
         for(var mj=0;mj<MOV.length;mj++){
           var j=MOV[mj], hj=handles[j];
-          var ddx=px-hj.x, ddy=py-hj.y;
           var w=WL[j][k];
-          dx+=w*B[j*6]; dy+=w*B[j*6+1]; sw+=w;
+          if(hj.whole) w=Math.max(w,1e-9);         // whole-image points reach every corner
+          else if(w<=0) continue;
+          var ddx=px-hj.x, ddy=py-hj.y, rx=0, ry=0;
           if(anyRotScale && w>0.002){
-            // rotation/scale around the point; weighted by raw falloff so it fades out smoothly
+            // rotation/scale around the point; weighted by falloff so it fades out smoothly
             var lx=ddx*B[j*6+4], ly=ddy*B[j*6+5];
-            rdx+=w*((lx*B[j*6+2]-ly*B[j*6+3])-ddx);
-            rdy+=w*((lx*B[j*6+3]+ly*B[j*6+2])-ddy);
+            rx=w*((lx*B[j*6+2]-ly*B[j*6+3])-ddx);
+            ry=w*((lx*B[j*6+3]+ly*B[j*6+2])-ddy);
           }
+          if(hj.whole){ gdx+=w*B[j*6]; gdy+=w*B[j*6+1]; gsw+=w; grx+=rx; gry+=ry; }
+          else        { ldx+=w*B[j*6]; ldy+=w*B[j*6+1]; lsw+=w; lrx+=rx; lry+=ry; }
         }
-        var inv=1/(sw+0.0015);
+        var ginv=gsw>0?1/gsw:0;                    // whole-image: normalised blend, so one point moves it all
+        var lnorm=1/Math.max(1,lsw);              // local: overlapping areas share, never over-stretch
+        var mdx=gdx*ginv+grx+(ldx+lrx)*lnorm, mdy=gdy*ginv+gry+(ldy+lry)*lnorm;
         var fz=0; for(var a=0;a<ANC.length;a++){ if(ANC[a][k]>fz) fz=ANC[a][k]; }   // strongest anchor wins
         var keep=1-fz;
-        var fx=px+(dx*inv+rdx)*keep, fy=py+(dy*inv+rdy)*keep;
+        var fx=px+mdx*keep, fy=py+mdy*keep;
         if(hasAct){
           var qx=(fx-imgW/2)*aSX, qy=(fy-imgH)*aSY+imgH/2;   // scale about bottom-centre, then centre for roll
           fx=imgW/2+(qx*aC-qy*aS)+aTX; fy=imgH/2+(qx*aS+qy*aC)+aTY;

@@ -2,7 +2,7 @@
    Makes the app work offline. Every file below is saved on install.
    Bump VERSION with each release: the new worker installs, takes over,
    and the page reloads once onto the new version. */
-const VERSION = "2.7.1";
+const VERSION = "2.7.2";
 const CACHE = "living-scene-v" + VERSION;
 const FILES = [
   "./",

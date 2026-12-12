@@ -67,6 +67,11 @@ function renderAreaUI(h){
     A.shape=v; A._v=(A._v||0)+1;
     renderAreaUI(h); positionHandles(); save();
   });
+  var isPt=(h.type!=="anchor");
+  $("wholeRow").style.display=isPt?"flex":"none"; $("wholeHint").style.display=isPt?"block":"none";
+  $("wholeBtn").setAttribute("aria-pressed",h.whole?"true":"false");
+  $("wholeHint").textContent=h.whole?"On: this point's motion carries the whole image (⚓ anchors still hold)."
+                                    :"Off: only this point's area moves; the rest of the image stays still.";
   $("radBox").style.display=A.shape==="poly"?"none":"block";
   $("radSlider").value=Math.round(h.rad*100); $("radNum").textContent=Math.round(h.rad*1000)/10+"%";
   $("ovalBox").style.display=A.shape==="oval"?"block":"none";
@@ -181,3 +186,8 @@ $("redrawArea").addEventListener("click",function(){ var h=hsel(); if(h) startDr
 $("autoRig").addEventListener("click",autoRig);
 $("clearRig").addEventListener("click",clearRig);
 
+/* v2.7.2: per-point "Move whole image" switch */
+$("wholeBtn").addEventListener("click",function(){
+  var h=hsel(); if(!h||h.type==="anchor") return;
+  h.whole=!h.whole; renderAreaUI(h); positionHandles(); save();
+});
