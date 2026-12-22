@@ -82,6 +82,7 @@ function exLoopPeriods(){
       else if(h.motion!=="pinned" && h.motion!=="shake") P.push(w2p(w));
       (h.ch||[]).forEach(function(c){ if(c.speed) P.push(w2p(1.7*sp*c.speed)); });
     });
+    if(window.RSWaterBG && RSWaterBG.period()) P.push(RSWaterBG.period());   // v2.9.1: moving water loops too
   } else if(window.RS3D && window.RS3D.loopPeriods){ P=P.concat(window.RS3D.loopPeriods()); }
   var A={float:0.6,rock:0.8,breathe:0.7,bounce:2.4,sway:0.7,walk:3.2,turntable:0.6};   // whole-figure Action loops
   if(actLoop!=="none" && A[actLoop]) P.push(w2p(1.7*sp*A[actLoop]));
@@ -184,7 +185,9 @@ function exComposite(src,crop,out,transparent){
     var bi=exBgImage();
     exLayer(x,crop,out,function(c){
       c.fillStyle="#0a0b0e"; c.fillRect(0,0,W,H);
-      if(bi && bgTile){   // v2.9: tiled background, same tile size as on screen
+      var wbg=(kind==="2d" && window.RSWaterBG && RSWaterBG.active())?RSWaterBG.renderAt(exNowMs/1000,W,H,Math.max(1,out.w/crop.w)):null;
+      if(wbg){ c.drawImage(wbg,0,0,W,H); }   // v2.9.1: live water background, this frame's moment
+      else if(bi && bgTile){   // v2.9: tiled background, same tile size as on screen
         var ts=bgTileSize;
         for(var ty=0;ty<H;ty+=ts) for(var tx=0;tx<W;tx+=ts) c.drawImage(bi,tx,ty,ts,ts);
       }
@@ -234,8 +237,10 @@ function exEnd(){
   window.RS_exporting=false;
 }
 // renders frame i and returns the composited canvas
+var exNowMs=0;   // v2.9.1: the frame's clock, for live water
 function exRenderFrame(i,t0,fakeNow0,crop,out,transparent){
   var dt=1/EX.fps, t=t0+i*dt*G.speed*1.7, now=fakeNow0+i*1000/EX.fps;
+  exNowMs=now;
   tAcc=t;
   renderScene(now,dt,t,true);
   var src=canvas;
@@ -290,6 +295,7 @@ async function exportRun(){
     exBegin();
     if(EX.format==="png"){
       // snapshot of exactly what's on screen now (no time step)
+      exNowMs=now0;
       renderScene(now0,0,t0,exSaved.mode==="play");
       var src=kind==="3d"?window.RS3D.renderAt(t0,0,now0,transparent):canvas;
       exComposite(src,crop,out,transparent);

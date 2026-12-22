@@ -26,12 +26,21 @@ var TX_PRESETS={
  bark:{procName:"tree-bark",materialPattern:"bark",lowColor:"#35261e",midColor:"#78614f",highColor:"#af9a80",baseScale:5,baseStrength:38,rockScale:11,rockStrength:100,patternStretch:7,shapeSharpness:82,grainDensity:130,grainAmount:35,detailStrength:42,reliefDepth:135,normalStrength:165,roughness:87,aoStrength:70,colorContrast:148},
  wood:{procName:"weathered-wood",materialPattern:"wood",lowColor:"#3d2920",midColor:"#866644",highColor:"#c2a37d",baseScale:4,baseStrength:20,rockScale:13,rockStrength:88,patternStretch:10,shapeSharpness:70,grainDensity:180,grainAmount:26,detailStrength:30,normalStrength:115,reliefDepth:84,roughness:72,aoStrength:38},
  greenleaf:{procName:"green-leaf",materialPattern:"veins",lowColor:"#29471d",midColor:"#568038",highColor:"#a7be65",baseScale:7,baseStrength:45,rockScale:17,rockStrength:55,patternStretch:3,shapeSharpness:89,grainDensity:200,grainAmount:22,detailStrength:22,reliefDepth:45,normalStrength:90,roughness:54,aoStrength:19,colorContrast:115},
- dryleaf:{procName:"dry-leaf",materialPattern:"veins",lowColor:"#66401f",midColor:"#a87839",highColor:"#d5aa6d",baseScale:8,baseStrength:65,rockScale:18,rockStrength:60,patternStretch:3,shapeSharpness:86,grainDensity:190,grainAmount:35,detailStrength:40,reliefDepth:65,normalStrength:100,roughness:80,aoStrength:28,colorContrast:135}
+ dryleaf:{procName:"dry-leaf",materialPattern:"veins",lowColor:"#66401f",midColor:"#a87839",highColor:"#d5aa6d",baseScale:8,baseStrength:65,rockScale:18,rockStrength:60,patternStretch:3,shapeSharpness:86,grainDensity:190,grainAmount:35,detailStrength:40,reliefDepth:65,normalStrength:100,roughness:80,aoStrength:28,colorContrast:135},
+ // v2.9.1 · 🌊 water presets (all procedural, tile seamlessly, loop when moving)
+ calmwater:{waveWarp:50,procName:"calm-water",materialPattern:"water",waterLayers:2,waveHeight:25,waveLength:35,waveDirection:20,waveSpread:50,waveCrest:10,rippleDensity:18,rippleStrength:30,flowSpeed:15,waterClear:45,foamAmount:0,waterDeep:"#0e3d57",waterShallow:"#3a8fa3",normalStrength:90,roughness:10,roughVariation:10,aoStrength:8,waterCaustics:false},
+ ocean:{waveWarp:70,procName:"ocean",materialPattern:"water",waterLayers:4,waveHeight:85,waveLength:30,waveDirection:15,waveSpread:80,waveCrest:60,rippleDensity:28,rippleStrength:45,flowSpeed:55,waterClear:15,foamAmount:35,waterDeep:"#04243d",waterShallow:"#1d6f8f",waterFoam:"#eaf4f7",normalStrength:160,roughness:18,roughVariation:20,aoStrength:12,waterCaustics:false},
+ lake:{waveWarp:60,procName:"lake",materialPattern:"water",waterLayers:3,waveHeight:35,waveLength:22,waveDirection:40,waveSpread:90,waveCrest:20,rippleDensity:26,rippleStrength:40,flowSpeed:22,waterClear:30,foamAmount:5,waterDeep:"#123a3a",waterShallow:"#3f7f78",normalStrength:110,roughness:12,roughVariation:12,aoStrength:10,waterCaustics:false},
+ river:{waveWarp:45,procName:"river",materialPattern:"water",waterLayers:3,waveHeight:40,waveLength:14,waveDirection:0,waveSpread:25,waveCrest:35,rippleDensity:40,rippleStrength:55,flowSpeed:75,waterClear:40,foamAmount:15,waterDeep:"#1b3d3f",waterShallow:"#4f8a7c",normalStrength:140,roughness:15,roughVariation:15,aoStrength:10,waterCaustics:false},
+ pond:{waveWarp:55,procName:"pond",materialPattern:"water",waterLayers:2,waveHeight:18,waveLength:40,waveDirection:60,waveSpread:120,waveCrest:5,rippleDensity:14,rippleStrength:35,flowSpeed:8,waterClear:25,foamAmount:0,waterDeep:"#1d3a26",waterShallow:"#4f7a4a",normalStrength:80,roughness:8,roughVariation:10,aoStrength:6,waterCaustics:false},
+ puddle:{waveWarp:60,procName:"rain-puddle",materialPattern:"water",waterLayers:2,waveHeight:6,waveLength:45,waveDirection:20,waveSpread:95,waveCrest:0,rippleDensity:34,rippleStrength:70,flowSpeed:12,waterClear:75,foamAmount:0,waterDeep:"#2c2f33",waterShallow:"#6b7178",normalStrength:70,roughness:4,roughVariation:8,aoStrength:4,waterCaustics:false},
+ shallow:{waveWarp:60,procName:"shallow-water",materialPattern:"water",waterLayers:3,waveHeight:30,waveLength:18,waveDirection:35,waveSpread:60,waveCrest:25,rippleDensity:30,rippleStrength:45,flowSpeed:30,waterClear:70,foamAmount:8,waterDeep:"#13606e",waterShallow:"#4fb3b0",normalStrength:110,roughness:10,roughVariation:10,aoStrength:6,waterCaustics:true}
 };
 var TX_PRESET_LABELS=[["rocky","Forest Soil"],["sand","Fine Sand"],["gravel","Gravel"],["mud","Wet Mud"],["cracked","Dry Cracked Soil"],
-  ["cliff","Cliff Rock"],["bark","Tree Bark"],["wood","Weathered Wood"],["greenleaf","Green Leaf"],["dryleaf","Dry Leaf"]];
+  ["cliff","Cliff Rock"],["bark","Tree Bark"],["wood","Weathered Wood"],["greenleaf","Green Leaf"],["dryleaf","Dry Leaf"],
+  ["calmwater","🌊 Calm Water"],["ocean","🌊 Ocean"],["lake","🌊 Lake"],["river","🌊 River"],["pond","🌊 Pond"],["puddle","🌊 Rain Puddle"],["shallow","🌊 Shallow Water"]];
 var TX_PATTERNS=[["granular","Granular · soil/sand"],["pebbles","Pebbles · gravel"],["cracked","Cracked plates"],["stone","Stone ridges"],
-  ["bark","Vertical bark"],["wood","Wood grain"],["veins","Leaf veins"],["classic","Classic v0.3 noise"]];
+  ["bark","Vertical bark"],["wood","Wood grain"],["veins","Leaf veins"],["classic","Classic v0.3 noise"],["water","🌊 Water"]];
 var TX_RES=[["64","64"],["128","128"],["256","256"],["512","512"],["768","768"],["1024","1024"],["1536","1536"],["2048","2K"],["4096","4K"],["8192","8K"],["custom","Custom"]];
 var TX_VIEWS=[["base","Base"],["height","Height"],["normal","Normal"],["rough","Roughness"],["ao","AO"],["tiles","3×3 Tiles"],["relief","Relief"]];
 
@@ -74,8 +83,10 @@ function txBuildPanel(){
   buildChips($("txMode"),["Create","Convert photo"],TX.mode==="create"?"Create":"Convert photo",function(l){
     TX.mode=(l==="Create")?"create":"convert"; txBuildPanel(); txSchedule();
   });
-  var isC=(TX.mode==="create");
-  ["txCreateSrc","txStructure","txLayers","txColor"].forEach(function(id){ $(id).style.display=isC?"block":"none"; });
+  var isC=(TX.mode==="create"), isW=isC && TX.S.materialPattern==="water";
+  ["txCreateSrc","txStructure"].forEach(function(id){ $(id).style.display=isC?"block":"none"; });
+  ["txLayers","txColor"].forEach(function(id){ $(id).style.display=(isC&&!isW)?"block":"none"; });
+  $("txWater").style.display=isW?"block":"none";
   $("txConvertSrc").style.display=isC?"none":"block";
   $("txName").textContent=txCurrentName();
 
@@ -131,12 +142,16 @@ function txBuildPanel(){
 
   // --- Create: material structure, layers, colour
   b=$("txStructure"); b.innerHTML=""; txHd(b,"Material structure");
-  txChips(b,"materialPattern",TX_PATTERNS);
+  var wasWater=TX.S.materialPattern==="water";
+  txChips(b,"materialPattern",TX_PATTERNS,function(){ if((TX.S.materialPattern==="water")!==wasWater) txBuildPanel(); });
+  if(isW) txBuildWater();
+  else {
   txSlider(b,"shapeSharpness","Edge sharpness").style.marginTop="14px";
   txSlider(b,"patternStretch","Directional stretch (bark, wood, veins)");
   txSub(b,"Grain direction"); txChips(b,"patternDirection",[["vertical","Vertical"],["horizontal","Horizontal"]]);
   txSlider(b,"reliefDepth","Relief depth").style.marginTop="14px";
   txHint(b,"Every pattern repeats on its own grid, so created textures always tile without flipping.");
+  }
 
   b=$("txLayers"); b.innerHTML=""; txHd(b,"Layers");
   txSub(b,"Layer 1 · Base terrain"); txSlider(b,"baseScale","Large shape frequency"); txSlider(b,"baseStrength","Strength");
@@ -190,6 +205,40 @@ function txBuildPanel(){
   if(typeof txBuildExport==="function") txBuildExport();
   if(typeof txBuildLibrary==="function") txBuildLibrary();
 }
+/* ---------- v2.9.1 · 🌊 water section ---------- */
+function txBuildWater(){
+  var b=$("txWater"); b.innerHTML=""; txHd(b,"🌊 Water");
+  txSub(b,"Waves").style.marginTop="0";
+  txSlider(b,"waterLayers","Wave layers (each heads its own way)");
+  txSlider(b,"waveHeight","Wave height");
+  txSlider(b,"waveLength","Wavelength",function(v){ return Math.max(1,Math.round(100/Math.max(1,v)))+" across"; });
+  var dir=txSlider(b,"waveDirection","Direction",function(v){ return Math.round(v)+"°"; });
+  txSlider(b,"waveSpread","Spread between layers",function(v){ return Math.round(v)+"°"; });
+  txSlider(b,"waveCrest","Crest sharpness");
+  txSlider(b,"waveWarp","Natural variation (bends the crests)");
+  var ang=txEl("div","txnote"); ang.id="txWaterAngles"; b.appendChild(ang); txWaterNote();
+  txSub(b,"Ripples & flow");
+  txSlider(b,"rippleDensity","Ripple density"); txSlider(b,"rippleStrength","Ripple strength");
+  txSlider(b,"flowSpeed","Flow speed (in Animate)");
+  txSlider(b,"loopSeconds","Loop length (in Animate)",function(v){ return v+" s"; });
+  txSub(b,"Look");
+  txSlider(b,"waterClear","Transparency (in Animate)",function(v){ return v+"%"; });
+  txSlider(b,"foamAmount","Foam on crests");
+  var cs=txEl("div","txcolors"); b.appendChild(cs);
+  [["waterDeep","Deep"],["waterShallow","Shallow"],["waterFoam","Foam"]].forEach(function(c){
+    var l=txEl("label"); l.textContent=c[1]; var ci=txEl("input"); ci.type="color"; ci.value=TX.S[c[0]];
+    ci.addEventListener("input",function(){ TX.S[c[0]]=ci.value; txChanged(); }); l.appendChild(ci); cs.appendChild(l);
+  });
+  txSub(b,"Extras in Animate (cost more on phones)");
+  var ex=txEl("div","pillrow"); b.appendChild(ex);
+  txToggle(ex,"waterReflect","✨ Reflections"); txToggle(ex,"waterRefract","🔍 Refraction"); txToggle(ex,"waterCaustics","☀️ Caustics");
+  txHint(b,"Surface roughness and normal map strength are under PBR maps. Every map tiles; each wave direction snaps to the nearest angle that tiles exactly, and moving water loops perfectly in exports.");
+}
+function txWaterNote(){
+  var n=$("txWaterAngles"); if(!n || TX.S.materialPattern!=="water") return;
+  var W=TexEngine.waterSpec(TX.S);
+  n.textContent="Tiling directions: "+W.layers.map(function(L){ return ((L.angle%360)+360)%360+"°"; }).join(" · ")+(W.moving?" · loops every "+W.loop+" s":" · still (flow speed 0)");
+}
 // the resolution explanation (sizes, memory, what this device can do)
 function txResNote(){
   var n=$("txResNote"); if(!n) return;
@@ -221,7 +270,7 @@ function txApplyPreset(name){
 function txChanged(){
   if(TX.mode==="convert" && !TX.S.syncBatch && TX.batch[TX.active]) TX.batch[TX.active].settings=txCaptureConvert();
   if(TX.mode==="create") TX.preset=TX.preset;   // (preset stays highlighted until you pick another)
-  txResNote(); txSchedule();
+  txResNote(); txWaterNote(); txSchedule();
 }
 var txTimer=null;
 function txSchedule(){ clearTimeout(txTimer); txTimer=setTimeout(txRender,120); txSaveSoon(); }

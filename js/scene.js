@@ -108,7 +108,8 @@ Object.keys(BGS).forEach(function(k){
   b.addEventListener("click",function(){ setBg(k,null); save(); });
   $("bgRow").appendChild(b); BGS[k]._el=b;
 });
-function setBg(key,img){
+function setBg(key,img,keepWater){
+  if(!keepWater && window.RSWaterBG) RSWaterBG.stop();     // v2.9.1: a new background ends live water
   bgImg=img; bgKey=key;
   Object.keys(BGS).forEach(function(k){ BGS[k]._el.setAttribute("aria-pressed",(!img&&k===key)?"true":"false"); });
   var bg=$("bg"); bg.classList.remove("checker");
@@ -128,7 +129,7 @@ function applyBgTile(){
   $("bgTileSizeBox").style.display=bgTile?"block":"none";
   $("bgTileSize").value=bgTileSize; $("bgTileNum").textContent=bgTileSize+" px";
 }
-function setBgTile(on,size){ bgTile=!!on; if(size) bgTileSize=Math.max(16,Math.min(1024,Math.round(size))); applyBgTile(); }
+function setBgTile(on,size){ bgTile=!!on; if(size) bgTileSize=Math.max(16,Math.min(1024,Math.round(size))); applyBgTile(); if(window.RSWaterBG) RSWaterBG.setTile(bgTileSize); }
 $("bgTileBtn").addEventListener("click",function(){ setBgTile(!bgTile); save(); });
 $("bgTileSize").addEventListener("input",function(){ setBgTile(true,+this.value); });
 $("bgTileSize").addEventListener("change",function(){ save(); });

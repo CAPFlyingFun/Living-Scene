@@ -17,7 +17,12 @@ var TX_DEFAULTS={
   seamless:true, seamMethod:"offset", invertHeight:false, normalY:true,
   resolution:"512", customResolution:2048, previewLimit:"1024", masterLimit:"2048",
   lowColor:"#5b4634", midColor:"#89705a", highColor:"#a69b8d",
-  materialPattern:"granular", patternDirection:"vertical", procName:"forest-soil", syncBatch:true
+  materialPattern:"granular", patternDirection:"vertical", procName:"forest-soil", syncBatch:true,
+  // v2.9.1 · 🌊 water (Living Scene only; Texture Lab ignores these)
+  waterLayers:3, waveHeight:55, waveLength:25, waveDirection:30, waveSpread:70, waveCrest:30, waveWarp:55,
+  rippleDensity:24, rippleStrength:45, flowSpeed:35, waterClear:35, foamAmount:15, loopSeconds:6,
+  waterDeep:"#0b3550", waterShallow:"#2f8fa8", waterFoam:"#e8f4f6",
+  waterReflect:false, waterRefract:false, waterCaustics:false
 };
 // slider ranges (min, max, step) — same as the Lab
 var TX_RANGES={
@@ -26,9 +31,11 @@ var TX_RANGES={
   imageDetail:[0,100,1], heightLow:[0,100,1], heightHigh:[1,100,1], normalStrength:[10,400,1], roughness:[0,100,1],
   roughVariation:[0,100,1], aoStrength:[0,100,1], aoRadius:[1,12,1], shapeSharpness:[0,100,1], patternStretch:[1,12,1],
   reliefDepth:[0,200,1], grainDensity:[12,512,1], grainAmount:[0,100,1], microSharpness:[0,100,1],
-  colorContrast:[0,200,1], colorVariation:[0,100,1], colorDetail:[0,100,1]
+  colorContrast:[0,200,1], colorVariation:[0,100,1], colorDetail:[0,100,1],
+  waterLayers:[1,4,1], waveHeight:[0,100,1], waveLength:[4,100,1], waveDirection:[0,359,1], waveSpread:[0,180,1], waveCrest:[0,100,1], waveWarp:[0,100,1],
+  rippleDensity:[4,96,1], rippleStrength:[0,100,1], flowSpeed:[0,100,1], waterClear:[0,95,1], foamAmount:[0,100,1], loopSeconds:[2,20,1]
 };
-var TX_BOOL=["seamless","invertHeight","normalY","syncBatch"];
+var TX_BOOL=["seamless","invertHeight","normalY","syncBatch","waterReflect","waterRefract","waterCaustics"];
 // settings that belong to one photo in a batch (Lab: conversionSettingIds)
 var TX_CONVERT_KEYS=["seamless","tileBlend","heightContrast","largeForm","imageDetail","invertHeight",
   "heightLow","heightHigh","normalStrength","normalY","roughness","roughVariation",

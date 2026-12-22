@@ -33,9 +33,9 @@ function txBuildSend(){
   buildChips(sz,["Preview size · fast","Export size"],TXS.size==="preview"?"Preview size · fast":"Export size",function(l){ TXS.size=l==="Export size"?"export":"preview"; txBuildSend(); });
   var go=txEl("button","btn primary wide","➡️ Send to Animate"); go.style.marginTop="12px"; go.addEventListener("click",txSend); b.appendChild(go);
   var hints={
-    char:"Replaces the 2D character image (your points stay). Good for animating a texture like water or fabric.",
-    bg:"Sets the 2D background and tiles it. You can change the tile size later in Animate → Background.",
-    floor:"Puts a textured floor under your 3D model. Change repeat and size later in Animate → Materials.",
+    char:"Replaces the 2D character image (your points stay). Good for animating a texture like water or fabric with your own points.",
+    bg:txIsWater()?"Sets a 🌊 moving water background, tiled. Change the tile size later in Animate → Background.":"Sets the 2D background and tiles it. You can change the tile size later in Animate → Background.",
+    floor:txIsWater()?"Puts 🌊 moving water under your 3D model, with real waves. Change repeat and size later in Animate → Materials.":"Puts a textured floor under your 3D model. Change repeat and size later in Animate → Materials.",
     model:"Puts the material on every part of the 3D model. Remove it any time in Animate → Materials.",
     part:"After sending, tap the part of the 3D model that should get this material."
   };
@@ -57,11 +57,26 @@ async function txSendMaps(){
   TxWork.run({kind:"free"}).catch(function(){});
   return out;
 }
+// v2.9.1: moving water needs a normal map of the RIPPLES ONLY (the waves are added live in Animate)
+function txIsWater(){ return TX.mode==="create" && TX.S.materialPattern==="water"; }
+async function txRippleNormal(size){
+  var S=Object.assign({},TX.S,{_part:"ripple"});
+  var out=await TxWork.run({mode:"create",size:size,S:S,maps:["normal"]});
+  return txFromRGBA(out.normal,size);
+}
+// largest power of two ≤ n (plain WebGL can only repeat power-of-two pictures)
+function txPow2(n){ var p=1; while(p*2<=n) p*=2; return p; }
 async function txSend(){
   if(TXS.busy) return; TXS.busy=true; $("txBusy").classList.add("show");
   try{
     var maps=await txSendMaps(), name=txCurrentName(), t=TXS.target;
     var info={name:name, glY:!!TX.S.normalY, thumb:txThumb(maps.base,64)};
+    var water=txIsWater() && t!=="char";
+    if(water){
+      info.water=Object.assign({},TX.S);
+      var rn=await txRippleNormal(maps.base.width);
+      txRelease(maps.normal); maps.normal=rn;
+    }
     if(t==="char"||t==="bg"){
       var d=maps.base.toDataURL("image/png");
       setWorkspace("anim"); if(kind!=="2d") setKind("2d");
@@ -72,14 +87,18 @@ async function txSend(){
       } else {
         setBg("__img",d); setBgTile(true,TXS.tile); saveImg("rs_bg",d);
         $("bgLoadTxt").textContent="Background loaded — replace"; save();
-        txToast("“"+name+"” tiles the background");
+        if(water){
+          var p2=Math.min(1024,txPow2(maps.normal.width)), rc=p2===maps.normal.width?maps.normal:txResample(maps.normal,p2);
+          RSWaterBG.start({S:info.water, rip:rc.toDataURL("image/png")},TXS.tile);
+          txToast("🌊 “"+name+"” is now a moving water background");
+        } else txToast("“"+name+"” tiles the background");
       }
     } else {
       setWorkspace("anim"); if(kind!=="3d") setKind("3d");
       var req={maps:maps, target:t, repeat:TXS.repeat[t], info:info};
       if(window.RS3D && window.RS3D.applyMaterial) window.RS3D.applyMaterial(req);
       else (window.RS3D_pending=window.RS3D_pending||[]).push(req);     // 3D still starting: it picks this up
-      if(t!=="part") txToast("“"+name+"” → "+(t==="floor"?"3D floor":"whole model"));
+      if(t!=="part") txToast((water?"🌊 ":"")+"“"+name+"” → "+(t==="floor"?"3D floor":"whole model"));
     }
   }catch(e){ txStatus("Couldn't send: "+e.message); }
   finally{ TXS.busy=false; $("txBusy").classList.remove("show"); }

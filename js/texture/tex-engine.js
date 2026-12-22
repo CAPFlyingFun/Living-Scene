@@ -173,9 +173,91 @@ function cellularSampler(px,py,seed){
 }
 function smoothstep(lo,hi,x){ return smooth(clamp((x-lo)/Math.max(.00001,hi-lo))); }
 
+/* ---------- v2.9.1 · 🌊 water (Living Scene addition, not in the Lab) ----------
+   One description of the water (waterSpec) is used by BOTH the still maps here and the moving
+   water in Animate (stage3d.js / water2d.js), so they always match.
+   Seamless: every wave layer has a whole number of crests across the tile in x and y
+   (its direction snaps to the nearest angle that allows that), and the ripples are periodic noise.
+   Looping: each layer moves a whole number of wavelengths per loop, and the ripple layers scroll
+   a whole number of tiles per loop, so the end of the loop is exactly the start. */
+var WATER_RATIO=[1,1.618,2.414,3.732], WATER_AMP=[1,.56,.34,.21], WATER_OFF=[0,.62,-.47,1];
+function waterSpec(S){
+  var n=function(k){ return num(S,k); };
+  var count=Math.max(1,Math.min(4,Math.round(n("waterLayers")))), dir=n("waveDirection"), spread=n("waveSpread");
+  var base=Math.max(1,Math.round(100/Math.max(1,n("waveLength")))), flow=n("flowSpeed")/100, seed=n("seed");
+  var layers=[], ampSum=0;
+  for(var i=0;i<count;i++){
+    var a=(dir+spread*WATER_OFF[i])*Math.PI/180, c=base*WATER_RATIO[i];
+    var kx=Math.round(c*Math.cos(a)), ky=Math.round(c*Math.sin(a));
+    if(!kx && !ky) kx=1;
+    var k=Math.hypot(kx,ky);
+    // speed: whole wavelengths per loop; longer waves travel slower, like real deep water (speed ~ sqrt k)
+    var m=flow>0?Math.max(1,Math.round(flow*2.2*Math.sqrt(k))):0;
+    layers.push({kx:kx,ky:ky,amp:WATER_AMP[i],phase:hash2(i+3,17,seed)*Math.PI*2,m:m,angle:Math.round(Math.atan2(ky,kx)*180/Math.PI)});
+    ampSum+=WATER_AMP[i];
+  }
+  var d=dir*Math.PI/180, d2=(dir+55)*Math.PI/180, R=flow*3;
+  var sc=function(ang,r){ var x=Math.round(Math.cos(ang)*r), y=Math.round(Math.sin(ang)*r); return [x,y]; };
+  var s1=sc(d,R), s2=sc(d2,-R*1.5);
+  if(flow>0 && !s1[0] && !s1[1]) s1=[1,0];
+  return {
+    layers:layers, ampSum:ampSum,
+    height:n("waveHeight")/100, crest:n("waveCrest")/100, warp:n("waveWarp")/100,
+    rippleFreq:Math.max(2,Math.round(n("rippleDensity"))), ripple:n("rippleStrength")/100,
+    scroll1:s1, scroll2:s2, loop:Math.max(1,n("loopSeconds")), moving:flow>0,
+    clear:n("waterClear")/100, foam:n("foamAmount")/100,
+    deep:S.waterDeep, shallow:S.waterShallow, foamColor:S.waterFoam,
+    reflect:!!S.waterReflect, refract:!!S.waterRefract, caustics:!!S.waterCaustics
+  };
+}
+// one layer's shape: a sine with sharper crests as "crest" rises (0..1 out)
+function waterShape(x,crest){ var s=.5+.5*Math.sin(x); return Math.pow(s,1+crest*2.2); }
+// natural variation: two slow, periodic noise fields that bend each wave's crest line
+// (still tiles, still loops: it only shifts where along the wave you are, and never moves)
+function waterWarpField(S,size){
+  var seed=num(S,"seed"), a=fractalSampler(3,3,seed+71,3,64,0), b=fractalSampler(4,4,seed+97,3,64,0);
+  var out=new Float32Array(size*size*2);
+  for(var y=0;y<size;y++) for(var x=0;x<size;x++){ var u=(x+.5)/size, v=(y+.5)/size, i=(y*size+x)*2; out[i]=a(u,v)-.5; out[i+1]=b(u,v)-.5; }
+  return out;
+}
+// the waves alone at (u,v) and time t seconds; wa/wb = the warp fields there (-.5..+.5)
+function waterWaves(W,u,v,t,wa,wb){
+  var h=0, tau=Math.PI*2, bend=W.warp*16;
+  for(var i=0;i<W.layers.length;i++){
+    var L=W.layers[i];
+    h+=L.amp*waterShape(tau*(L.kx*u+L.ky*v)+L.phase-tau*L.m*t/W.loop+bend*((i&1)?wb:wa),W.crest);
+  }
+  return h/W.ampSum;
+}
+// part: "all" (default) or "ripple" (ripples only: the moving water adds its own live waves on top)
+function generateWater(size,S,part){
+  var W=waterSpec(S), seed=num(S,"seed"), limit=Math.max(2,Math.floor(size/2));
+  var rip=fractalSampler(W.rippleFreq,W.rippleFreq,seed+331,4,limit,.18);
+  var rip2=latticeSampler(Math.min(limit,W.rippleFreq*3),Math.min(limit,W.rippleFreq*3),seed+557,.1);
+  var wa=fractalSampler(3,3,seed+71,3,64,0), wb=fractalSampler(4,4,seed+97,3,64,0);
+  var deep=hexToRgb(W.deep), shallow=hexToRgb(W.shallow), foamC=hexToRgb(W.foamColor);
+  var height=new Float32Array(size*size), rgba=new Uint8ClampedArray(size*size*4);
+  var onlyRipple=(part==="ripple");
+  for(var y=0;y<size;y++) for(var x=0;x<size;x++){
+    var u=(x+.5)/size, v=(y+.5)/size, i=y*size+x, j=i*4;
+    var w=onlyRipple?.5:waterWaves(W,u,v,0,wa(u,v)-.5,wb(u,v)-.5);
+    var r=rip(u,v)*.75+rip2(u,v)*.25;
+    var h=clamp(.5+(w-.5)*(onlyRipple?0:W.height)*1.6+(r-.5)*W.ripple*.9);
+    height[i]=h;
+    var c=mixColor(deep,shallow,smoothstep(.2,.9,h));
+    // foam: on the highest crests, broken up by the ripples so it streaks instead of making dots
+    var crestF=onlyRipple?0:smoothstep(.86-W.foam*.42,1.0-W.foam*.12,w+(r-.5)*.25);
+    var foam=W.foam>0?clamp(crestF*(.45+.55*smoothstep(.3,.62,r))*Math.min(1,W.foam*2.2)):0;
+    c=mixColor(c,foamC,foam);
+    rgba[j]=c[0]; rgba[j+1]=c[1]; rgba[j+2]=c[2]; rgba[j+3]=255;
+  }
+  return {height:height, rgba:rgba};
+}
+
 function generateProcedural(size,S){
   var pattern=S.materialPattern;
   if(pattern==="classic") return generateClassicProcedural(size,S);
+  if(pattern==="water") return generateWater(size,S,S._part);
   var n=function(k){ return num(S,k); };
   var seed=n("seed"), sharp=n("shapeSharpness")/100, ms=n("microSharpness")/100,
     bs=n("baseStrength")/100, rs=n("rockStrength")/100, ds=n("detailStrength")/100, gs=n("grainAmount")/100,
@@ -357,6 +439,6 @@ function handle(job,store){
 root.TexEngine={
   build:build, handle:handle, generateProcedural:generateProcedural, heightFromImage:heightFromImage,
   grayData:grayData, normalData:normalData, roughData:roughData, aoData:aoData, reliefData:reliefData,
-  hexToRgb:hexToRgb
+  hexToRgb:hexToRgb, waterSpec:waterSpec, waterWaves:waterWaves, waterWarpField:waterWarpField
 };
 })(typeof self!=="undefined"?self:this);

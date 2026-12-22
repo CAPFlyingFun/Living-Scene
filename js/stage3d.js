@@ -792,7 +792,8 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
   const MAT_CAP=Math.min(4096, renderer.capabilities.maxTextureSize||4096);
   const mats={floor:null, model:null, parts:[]};          // rec: {name,glY,repeat,thumb,maps:{base..ao canvases},mat}
   let floorSize=6, matSaveT=0, picking=null;
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshStandardMaterial({color:0x777777}));
+  // (160×160 squares so moving water can raise real waves on it)
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(1,1,160,160), new THREE.MeshStandardMaterial({color:0x777777}));
   floor.rotation.x=-Math.PI/2; floor.visible=false; floor.renderOrder=-1; scene.add(floor);
 
   const capCanvas=c=>{
@@ -808,10 +809,19 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       roughness:1, metalness:0, aoMapIntensity:1
     });
     m.normalScale.set(1, rec.glY?1:-1);          // three.js reads OpenGL normals; DirectX ones get their green flipped
+    // v2.9.1: 🌊 water moves live (its normal map holds only the ripples; the waves are worked out each frame)
+    if(rec.water && window.RSWater){
+      try{ rec.waterCtl=window.RSWater.patch(THREE, m, rec.water, m.normalMap, {displace:rec===mats.floor||rec._isFloor?waterDisp(rec):0});
+        m.normalScale.set(1,1); }      // (the water shader handles the normal's direction itself)
+      catch(e){ console.warn('water',e); rec.waterCtl=null; }
+    }
     rec.mat=m; return m;
   }
-  function freeMat(rec){ if(!rec||!rec.mat) return; ['map','normalMap','roughnessMap','aoMap'].forEach(k=>rec.mat[k]?.dispose()); rec.mat.dispose(); rec.mat=null; }
-  function setRepeat(rec,r){ rec.repeat=r; if(rec.mat) ['map','normalMap','roughnessMap','aoMap'].forEach(k=>rec.mat[k]?.repeat.set(r,r)); }
+  // how high the floor's waves rise: a share of one tile's width (metres)
+  const waterDisp=rec=>0.09*floorSize/Math.max(1,rec.repeat);
+  function freeMat(rec){ if(!rec||!rec.mat) return; rec.waterCtl?.dispose(); rec.waterCtl=null; ['map','normalMap','roughnessMap','aoMap'].forEach(k=>rec.mat[k]?.dispose()); rec.mat.dispose(); rec.mat=null; }
+  function setRepeat(rec,r){ rec.repeat=r; if(rec.mat) ['map','normalMap','roughnessMap','aoMap'].forEach(k=>rec.mat[k]?.repeat.set(r,r));
+    if(rec.waterCtl && rec===mats.floor) rec.waterCtl.uniforms.uWDisp.value=waterDisp(rec); }
 
   // every mesh of the model in a fixed order, so a part can be found again after a reload
   const modelMeshes=()=>{ const a=[]; model?.traverse(o=>{ if(o.isMesh) a.push(o); }); return a; };
@@ -842,7 +852,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     rows.forEach(([lbl,rec,del])=>{
       const r=document.createElement('div'); r.className='matrow';
       r.innerHTML='<img alt=""><span></span><button>Remove</button>';
-      r.querySelector('img').src=rec.thumb||''; r.querySelector('span').textContent=lbl+' · '+rec.name;
+      r.querySelector('img').src=rec.thumb||''; r.querySelector('span').textContent=(rec.water?'🌊 ':'')+lbl+' · '+rec.name;
       r.querySelector('button').onclick=()=>{ del(); paintModel(); refreshFloor(); renderMatList(); saveMatsSoon(); };
       list.appendChild(r);
     });
@@ -850,6 +860,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
   function addMat(target, rec, key, label){
     if(rec.maps.base.width>MAT_CAP) rec.blobs=null;
     rec.maps=Object.fromEntries(Object.entries(rec.maps).map(([k,c])=>[k,capCanvas(c)]));
+    rec._isFloor=(target==='floor');
     makeMat(rec);
     if(target==='floor'){ freeMat(mats.floor); mats.floor=rec; }
     else if(target==='model'){ freeMat(mats.model); mats.model=rec; }
@@ -878,7 +889,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
 
   // apply a material from 🪨 Textures. req: {maps, target:'floor'|'model'|'part', repeat, info:{name,glY,thumb}}
   function applyMaterial(req){
-    const rec={name:req.info.name, glY:req.info.glY, thumb:req.info.thumb, repeat:req.repeat||1, maps:req.maps};
+    const rec={name:req.info.name, glY:req.info.glY, thumb:req.info.thumb, repeat:req.repeat||1, maps:req.maps, water:req.info.water||null};
     if(req.target==='part'){
       if(!model){ B.status('Load a model first.'); return; }
       pickPart(o=>{
@@ -898,7 +909,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       const maps={}; for(const k of ['base','normal','rough','ao']) maps[k]=await toBlob(rec.maps[k]);
       rec.blobs=maps;
     }
-    return {name:rec.name, glY:rec.glY, thumb:rec.thumb, repeat:rec.repeat, key:rec.key, label:rec.label, modelName:rec.modelName, maps:rec.blobs};
+    return {name:rec.name, glY:rec.glY, thumb:rec.thumb, repeat:rec.repeat, key:rec.key, label:rec.label, modelName:rec.modelName, maps:rec.blobs, water:rec.water||null};
   }
   async function unpackRec(d){
     const maps={};
@@ -906,7 +917,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       const bm=await createImageBitmap(d.maps[k]), c=document.createElement('canvas');
       c.width=bm.width; c.height=bm.height; c.getContext('2d').drawImage(bm,0,0); bm.close?.(); maps[k]=c;
     }
-    return {name:d.name, glY:d.glY, thumb:d.thumb, repeat:d.repeat||1, key:d.key, label:d.label, modelName:d.modelName, maps, blobs:d.maps};
+    return {name:d.name, glY:d.glY, thumb:d.thumb, repeat:d.repeat||1, key:d.key, label:d.label, modelName:d.modelName, maps, blobs:d.maps, water:d.water||null};
   }
   function saveMatsSoon(){
     clearTimeout(matSaveT);
@@ -940,7 +951,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
   }
   $('m3FloorRep').oninput=function(){ if(!mats.floor) return; setRepeat(mats.floor,+this.value); $('m3FloorRepN').textContent=this.value+'×'; };
   $('m3FloorRep').onchange=saveMatsSoon;
-  $('m3FloorSize').oninput=function(){ floorSize=+this.value; refreshFloor(); };
+  $('m3FloorSize').oninput=function(){ floorSize=+this.value; refreshFloor(); if(mats.floor?.waterCtl) mats.floor.waterCtl.uniforms.uWDisp.value=waterDisp(mats.floor); };
   $('m3FloorSize').onchange=saveMatsSoon;
 
   /* ---------- render loop ---------- */
@@ -957,6 +968,8 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
   /* v2.8: pose the model for one moment and draw it. exporting=true hides every editing helper. */
   function stepScene(now, dt, t, playing, exporting){
     const G=B.G(), testT=now/1000*1.7*G.speed;
+    // v2.9.1: moving water runs on the clock (exports step it frame by frame, so loops line up)
+    for(const r of [mats.floor, mats.model, ...mats.parts]) r?.waterCtl?.set(now/1000);
     if(model){
       // 1) base pose: rest pose, or the saved-pose loop while playing
       if(playing && poses.length>=2) applyPoseLoop(t);
@@ -1011,6 +1024,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       }
       if(poses.length>=2) P.push(poses.length*poseDur/sp);
       if(mixer && clipIdx>=0 && clips[clipIdx]) P.push(clips[clipIdx].duration/sp);
+      for(const r of [mats.floor, mats.model, ...mats.parts]) if(r?.waterCtl?.loop) P.push(r.waterCtl.loop);   // 🌊
       return P.filter(p=>p>0.05);
     },
     hasModel:()=>!!model,
