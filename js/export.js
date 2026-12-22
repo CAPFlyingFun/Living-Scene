@@ -184,7 +184,11 @@ function exComposite(src,crop,out,transparent){
     var bi=exBgImage();
     exLayer(x,crop,out,function(c){
       c.fillStyle="#0a0b0e"; c.fillRect(0,0,W,H);
-      if(bi){ var s=Math.max(W/bi.naturalWidth,H/bi.naturalHeight), iw=bi.naturalWidth*s, ih=bi.naturalHeight*s; c.drawImage(bi,(W-iw)/2,(H-ih)/2,iw,ih); }
+      if(bi && bgTile){   // v2.9: tiled background, same tile size as on screen
+        var ts=bgTileSize;
+        for(var ty=0;ty<H;ty+=ts) for(var tx=0;tx<W;tx+=ts) c.drawImage(bi,tx,ty,ts,ts);
+      }
+      else if(bi){ var s=Math.max(W/bi.naturalWidth,H/bi.naturalHeight), iw=bi.naturalWidth*s, ih=bi.naturalHeight*s; c.drawImage(bi,(W-iw)/2,(H-ih)/2,iw,ih); }
       else if(bgKey!=="checker" && BGS[bgKey]) exFillGradient(c,BGS[bgKey].css,W,H);
     });
   }

@@ -100,7 +100,7 @@ var BGS={
   jungle:{label:"Jungle",css:"radial-gradient(120% 100% at 40% 20%,#1f3a24 0%,#0c1610 75%)",sw:"#1f3a24"},
   checker:{label:"Transparent",css:null,sw:"#20222a"}
 };
-var bgKey="dark", bgImg=null;
+var bgKey="dark", bgImg=null, bgTile=false, bgTileSize=256;   // v2.9: a loaded/sent image can tile
 Object.keys(BGS).forEach(function(k){
   var b=document.createElement("button"); b.className="pill"; b.setAttribute("aria-pressed",k===bgKey?"true":"false");
   var s=document.createElement("span"); s.className="sw"; s.style.background=BGS[k].sw; b.appendChild(s);
@@ -115,7 +115,23 @@ function setBg(key,img){
   if(img){ bg.style.backgroundImage="url("+img+")"; }
   else if(key==="checker"){ bg.style.backgroundImage=""; bg.classList.add("checker"); }
   else { bg.style.backgroundImage=BGS[key].css; }
+  applyBgTile();
 }
+/* v2.9: tiled image background (e.g. a texture sent from 🪨 Textures) */
+function applyBgTile(){
+  var bg=$("bg"), on=!!(bgImg && bgTile);
+  bg.style.backgroundSize=on?(bgTileSize+"px "+bgTileSize+"px"):"";
+  bg.style.backgroundRepeat=on?"repeat":"";
+  bg.style.backgroundPosition=on?"0 0":"";
+  $("bgTileBox").style.display=bgImg?"block":"none";
+  $("bgTileBtn").setAttribute("aria-pressed",bgTile?"true":"false");
+  $("bgTileSizeBox").style.display=bgTile?"block":"none";
+  $("bgTileSize").value=bgTileSize; $("bgTileNum").textContent=bgTileSize+" px";
+}
+function setBgTile(on,size){ bgTile=!!on; if(size) bgTileSize=Math.max(16,Math.min(1024,Math.round(size))); applyBgTile(); }
+$("bgTileBtn").addEventListener("click",function(){ setBgTile(!bgTile); save(); });
+$("bgTileSize").addEventListener("input",function(){ setBgTile(true,+this.value); });
+$("bgTileSize").addEventListener("change",function(){ save(); });
 
 /* build tint + fx chip rows */
 function setTintPressed(key){ Object.keys(TINTS).forEach(function(k){ if(TINTS[k]._el) TINTS[k]._el.setAttribute("aria-pressed",k===key?"true":"false"); }); }

@@ -7,7 +7,7 @@
 var tAcc=0, last=0, breeze=0;
 function frame(now){
   var dt=Math.min((now-last)/1000,0.05); last=now;
-  if(window.RS_exporting){ requestAnimationFrame(frame); return; }   // v2.8: the exporter draws frames itself
+  if(window.RS_exporting || window.RS_ws==="tex"){ requestAnimationFrame(frame); return; }   // exporter draws itself; 🪨 Textures open = pause   // v2.8: the exporter draws frames itself
   var animate=(mode==="play");
   if(animate) tAcc+=dt*G.speed*1.7;
   renderScene(now,dt,tAcc,animate);

@@ -33,7 +33,7 @@ function save(){
   try{
     var rig=handles.map(function(h){return {x:h.x,y:h.y,name:h.name,motion:h.motion,amp:h.amp,rad:h.rad,phase:h.phase,
       freq:h.freq,wave:h.wave,angle:h.angle,rotDeg:h.rotDeg,scl:h.scl,path:h.path,pathMode:h.pathMode,ch:h.ch,type:h.type,whole:h.whole,area:h.area};});
-    var st={mode:mode,density:density,G:G,tint:curTintKey,fx:curFX,vig:vigOn,grain:grainOn,bgKey:bgKey,rig:rig,
+    var st={mode:mode,density:density,G:G,tint:curTintKey,fx:curFX,vig:vigOn,grain:grainOn,bgKey:bgKey,bgTile:bgTile,bgTileSize:bgTileSize,rig:rig,
       kind:kind,actLoop:actLoop,baseYaw:baseYaw};
     localStorage.setItem("rs_state",JSON.stringify(st));
     histTrack(JSON.stringify(rig));

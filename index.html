@@ -22,7 +22,12 @@
 
   <div class="topbar">
     <div class="brand"><span class="dot"></span>
-      <div style="min-width:0"><h1>Rig Studio</h1><small>2D mesh · 3D bones · <span id="appVer">v2.7.0</span></small></div>
+      <div style="min-width:0"><h1>Rig Studio</h1><small><span class="brandsub">2D mesh · 3D bones · </span><span id="appVer">v2.7.0</span></small></div>
+    </div>
+    <!-- v2.9: two workspaces -->
+    <div class="seg wsseg" id="wsSeg">
+      <button id="wsAnim" aria-pressed="true">🎬 Animate</button>
+      <button id="wsTex" aria-pressed="false">🪨 Textures</button>
     </div>
     <span class="topspace"></span>
     <div class="seg" id="modeSeg">
@@ -36,7 +41,7 @@
 
   <div class="note" id="rmNote">Reduced Motion is on, so Play starts paused-feeling. Everything still works — this is just a heads-up.</div>
 
-  <div class="shell">
+  <div class="shell" id="animShell">
     <div class="stagewrap">
       <button class="exitpresent" id="exitPresent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg></button>
 
@@ -46,6 +51,7 @@
         <canvas id="gl3"></canvas><!-- v2: Three.js canvas for 3D models -->
         <canvas id="fx"></canvas>
         <div class="stagebadge" id="stageBadge"></div>
+        <div class="pickbar" id="pickBar"><span id="pickTxt">Tap a part of the model</span><button id="pickCancel">Cancel</button></div>
         <button class="viewreset" id="viewReset">⟲ Reset view</button>
         <div class="modebar" id="modebar"></div><!-- v2.7: place / draw controls -->
         <div class="tint-hue" id="tintHue"></div>
@@ -178,6 +184,17 @@
         <div class="pillrow" id="m3Poses" style="margin-top:10px"></div>
         <div class="slider" style="margin-top:12px;margin-bottom:2px"><div class="sliderhd"><label>Time per pose</label><span class="num mono" id="m3PoseDurN">1.2 s</span></div><input type="range" id="m3PoseDur" min="3" max="40" value="12"></div>
         <p class="hint">Bend bones into a pose, tap Save pose, repeat. With 2+ poses, Play loops through them (bone motions still layer on top). Tap a pose to load it for editing.</p>
+      </div>
+
+      <!-- v2.9: materials sent from 🪨 Textures -->
+      <div class="group k3d">
+        <div class="grouphd"><span>Materials</span><span class="val" id="m3MatCount">none</span></div>
+        <div id="m3MatList"></div>
+        <div id="m3FloorBox" style="display:none">
+          <div class="slider" style="margin-top:10px"><div class="sliderhd"><label>Floor repeat</label><span class="num mono" id="m3FloorRepN">6×</span></div><input type="range" id="m3FloorRep" min="1" max="40" value="6"></div>
+          <div class="slider"><div class="sliderhd"><label>Floor size</label><span class="num mono" id="m3FloorSizeN">6 m</span></div><input type="range" id="m3FloorSize" min="1" max="40" value="6"></div>
+        </div>
+        <p class="hint">Make or edit a texture in 🪨 Textures, then use <b>Send to Animate</b> to put it on a floor, the whole model or one part.</p>
       </div>
 
       <!-- ===== 2D-only panels ===== -->
@@ -370,6 +387,11 @@
           <span id="bgLoadTxt">Load background image</span>
         </button>
         <input type="file" id="bgFile" accept="image/*">
+        <!-- v2.9: tile a seamless texture instead of stretching it -->
+        <div id="bgTileBox" style="display:none;margin-top:10px">
+          <div class="pillrow"><button class="pill" id="bgTileBtn" aria-pressed="false">▦ Tile background</button></div>
+          <div class="slider" id="bgTileSizeBox" style="margin-top:12px"><div class="sliderhd"><label>Tile size</label><span class="num mono" id="bgTileNum">256 px</span></div><input type="range" id="bgTileSize" min="16" max="1024" value="256"></div>
+        </div>
       </div>
 
       <div class="group">
@@ -408,6 +430,37 @@
     </div>
   </div>
 
+  <!-- ================= v2.9: 🪨 Textures workspace (Texture Lab v0.4, integrated) ================= -->
+  <div class="shell" id="texShell">
+    <div class="stagewrap">
+      <div class="stage txstage" id="txStage">
+        <canvas id="txView"></canvas>
+        <div class="txviews" id="txViews"></div>
+        <div class="txstatus" id="txStatus">Ready.</div>
+        <div class="txbusy" id="txBusy"><i></i></div>
+        <button class="viewreset" id="txReset">⟲ Reset view</button>
+      </div>
+    </div>
+    <div class="panel" id="txPanel">
+      <div class="group">
+        <div class="grouphd"><span>Texture</span><span class="val" id="txName">—</span></div>
+        <div class="pillrow" id="txMode"></div>
+      </div>
+      <div class="group" id="txCreateSrc"></div>
+      <div class="group" id="txConvertSrc"></div>
+      <div class="group" id="txStructure"></div>
+      <div class="group" id="txLayers"></div>
+      <div class="group" id="txColor"></div>
+      <div class="group" id="txHeight"></div>
+      <div class="group" id="txPBR"></div>
+      <div class="group" id="txRes"></div>
+      <div class="group" id="txSend"></div>
+      <div class="group" id="txExport"></div>
+      <div class="group" id="txLib"></div>
+      <p class="hint" style="margin-bottom:24px">Everything runs on this device and works offline. Nothing is uploaded.</p>
+    </div>
+  </div>
+
 
 <!-- App scripts: plain JS, no build step. They share one global scope and must stay in this order. -->
 <script src="js/viewport.js"></script>
@@ -426,6 +479,12 @@
 <script src="js/view2d.js"></script>
 <script src="js/library.js"></script>
 <script src="js/export.js"></script>
+<script src="js/texture/tex-engine.js"></script>
+<script src="js/texture/tex-core.js"></script>
+<script src="js/texture/tex-store.js"></script>
+<script src="js/texture/tex-ui.js"></script>
+<script src="js/texture/tex-export.js"></script>
+<script src="js/texture/tex-send.js"></script>
 <script src="js/app.js"></script>
 <!-- 3D stage (ES module, loads Three.js only when you switch to Model (3D)) -->
 <script type="module" src="js/stage3d.js"></script>

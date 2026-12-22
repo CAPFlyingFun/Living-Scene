@@ -4,6 +4,7 @@
 const B = window.RSBridge;                       // shared state from the 2D script
 const $ = id => document.getElementById(id);
 let booted = false, booting = false;
+let matsReady = false;          // v2.9: set once saved materials are restored
 
 window.addEventListener('rs-kind', e => { if (e.detail === '3d') boot(); });
 if (B.kind() === '3d') boot();
@@ -131,6 +132,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     B.badge('');
     setMultiOn(false); frameCamera(); renderBoneList(); renderGroups(); renderClips(); renderPoses(); showEditor();
     if(typeof resetUndo3D==='function') resetUndo3D();
+    if(matsReady) onModelChanged();                       // v2.9: keep floor / whole-model materials on the new model
   }
 
   /* ---------- v2.1: saving the 3D model between visits ----------
@@ -323,6 +325,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
   let downX=0, downY=0;
   canvas.addEventListener('pointerdown', e=>{ downX=e.clientX; downY=e.clientY; });
   canvas.addEventListener('pointerup', e=>{
+    if(picking) return;                                   // v2.9: tapping a part for a material
     if(!B.canEdit() || !model) return;
     if(Math.abs(e.clientX-downX)+Math.abs(e.clientY-downY)>8) return;
     if(tc.dragging || performance.now()-lastGizmo<350) return;
@@ -783,6 +786,163 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
   window.addEventListener('rs-mode', ()=>attachGizmo());
   window.addEventListener('rs-playedit', ()=>attachGizmo());
 
+  /* ---------- v2.9: materials sent from 🪨 Textures ----------
+     floor plane · whole model · one part (tap it). Kept on this device in IndexedDB ('materials').
+     Textures are capped to what the GPU can hold (max 4096 here) so phones stay smooth. */
+  const MAT_CAP=Math.min(4096, renderer.capabilities.maxTextureSize||4096);
+  const mats={floor:null, model:null, parts:[]};          // rec: {name,glY,repeat,thumb,maps:{base..ao canvases},mat}
+  let floorSize=6, matSaveT=0, picking=null;
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshStandardMaterial({color:0x777777}));
+  floor.rotation.x=-Math.PI/2; floor.visible=false; floor.renderOrder=-1; scene.add(floor);
+
+  const capCanvas=c=>{
+    if(c.width<=MAT_CAP) return c;
+    const o=document.createElement('canvas'); o.width=o.height=MAT_CAP;
+    const x=o.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(c,0,0,MAT_CAP,MAT_CAP); return o;
+  };
+  function makeMat(rec){
+    const tex=(c,srgb)=>{ const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rec.repeat,rec.repeat);
+      t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); if(srgb) t.colorSpace=THREE.SRGBColorSpace; return t; };
+    const m=new THREE.MeshStandardMaterial({
+      map:tex(rec.maps.base,true), normalMap:tex(rec.maps.normal), roughnessMap:tex(rec.maps.rough), aoMap:tex(rec.maps.ao),
+      roughness:1, metalness:0, aoMapIntensity:1
+    });
+    m.normalScale.set(1, rec.glY?1:-1);          // three.js reads OpenGL normals; DirectX ones get their green flipped
+    rec.mat=m; return m;
+  }
+  function freeMat(rec){ if(!rec||!rec.mat) return; ['map','normalMap','roughnessMap','aoMap'].forEach(k=>rec.mat[k]?.dispose()); rec.mat.dispose(); rec.mat=null; }
+  function setRepeat(rec,r){ rec.repeat=r; if(rec.mat) ['map','normalMap','roughnessMap','aoMap'].forEach(k=>rec.mat[k]?.repeat.set(r,r)); }
+
+  // every mesh of the model in a fixed order, so a part can be found again after a reload
+  const modelMeshes=()=>{ const a=[]; model?.traverse(o=>{ if(o.isMesh) a.push(o); }); return a; };
+  const partLabel=o=>{ let n=o.name, p=o.parent; while(!n && p){ n=p.name; p=p.parent; } return prettyName(n||'part'); };
+  function paintModel(){
+    if(!model) return;
+    const meshes=modelMeshes();
+    meshes.forEach((o,i)=>{
+      if(!o.userData.origMat) o.userData.origMat=o.material;
+      const part=mats.parts.find(p=>p.key===i);
+      o.material = part?.mat || mats.model?.mat || o.userData.origMat;
+    });
+  }
+  function refreshFloor(){
+    floor.visible=!!mats.floor;
+    if(mats.floor){ floor.material=mats.floor.mat; floor.scale.set(floorSize,floorSize,1); }
+    $('m3FloorBox').style.display=mats.floor?'block':'none';
+    if(mats.floor){ $('m3FloorRep').value=mats.floor.repeat; $('m3FloorRepN').textContent=mats.floor.repeat+'×'; }
+    $('m3FloorSize').value=floorSize; $('m3FloorSizeN').textContent=floorSize+' m';
+  }
+  function renderMatList(){
+    const list=$('m3MatList'); list.innerHTML='';
+    const rows=[];
+    if(mats.floor) rows.push(['Floor',mats.floor,()=>{ freeMat(mats.floor); mats.floor=null; }]);
+    if(mats.model) rows.push(['Whole model',mats.model,()=>{ freeMat(mats.model); mats.model=null; }]);
+    mats.parts.forEach(p=>rows.push(['Part: '+p.label,p,()=>{ freeMat(p); mats.parts=mats.parts.filter(q=>q!==p); }]));
+    $('m3MatCount').textContent=rows.length?rows.length+' on':'none';
+    rows.forEach(([lbl,rec,del])=>{
+      const r=document.createElement('div'); r.className='matrow';
+      r.innerHTML='<img alt=""><span></span><button>Remove</button>';
+      r.querySelector('img').src=rec.thumb||''; r.querySelector('span').textContent=lbl+' · '+rec.name;
+      r.querySelector('button').onclick=()=>{ del(); paintModel(); refreshFloor(); renderMatList(); saveMatsSoon(); };
+      list.appendChild(r);
+    });
+  }
+  function addMat(target, rec, key, label){
+    if(rec.maps.base.width>MAT_CAP) rec.blobs=null;
+    rec.maps=Object.fromEntries(Object.entries(rec.maps).map(([k,c])=>[k,capCanvas(c)]));
+    makeMat(rec);
+    if(target==='floor'){ freeMat(mats.floor); mats.floor=rec; }
+    else if(target==='model'){ freeMat(mats.model); mats.model=rec; }
+    else { const old=mats.parts.find(p=>p.key===key); if(old){ freeMat(old); mats.parts=mats.parts.filter(p=>p!==old); }
+      rec.key=key; rec.label=label; rec.modelName=$('m3Name').textContent; mats.parts.push(rec); }
+    paintModel(); refreshFloor(); renderMatList();
+  }
+
+  // tap-a-part mode (shows the bar at the bottom of the stage)
+  const _pray=new THREE.Raycaster(), _pndc=new THREE.Vector2();
+  function pickPart(cb){
+    picking=cb; $('pickTxt').textContent='Tap the part that should get this material'; $('pickBar').classList.add('show');
+  }
+  function endPick(){ picking=null; $('pickBar').classList.remove('show'); }
+  $('pickCancel').onclick=()=>{ endPick(); B.status('Material not applied.'); };
+  canvas.addEventListener('pointerup', e=>{
+    if(!picking || !model) return;
+    if(Math.abs(e.clientX-downX)+Math.abs(e.clientY-downY)>8) return;      // a drag still orbits
+    const r=canvas.getBoundingClientRect();
+    _pndc.set((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1);
+    _pray.setFromCamera(_pndc,camera);
+    const hit=_pray.intersectObjects(modelMeshes(),false)[0];
+    if(!hit){ B.status('Missed — tap right on the model.'); return; }
+    const cb=picking; endPick(); cb(hit.object);
+  });
+
+  // apply a material from 🪨 Textures. req: {maps, target:'floor'|'model'|'part', repeat, info:{name,glY,thumb}}
+  function applyMaterial(req){
+    const rec={name:req.info.name, glY:req.info.glY, thumb:req.info.thumb, repeat:req.repeat||1, maps:req.maps};
+    if(req.target==='part'){
+      if(!model){ B.status('Load a model first.'); return; }
+      pickPart(o=>{
+        const key=modelMeshes().indexOf(o), label=partLabel(o);
+        addMat('part',rec,key,label); saveMatsSoon();
+        window.RS_toast?.('“'+rec.name+'” → '+label);
+      });
+      return;
+    }
+    addMat(req.target,rec); saveMatsSoon();
+  }
+
+  // saving (PNG blobs) + restoring
+  const toBlob=c=>new Promise(res=>c.toBlob(res,'image/png'));
+  async function packRec(rec){
+    if(!rec.blobs){                                  // encode each material's PNGs once, then reuse
+      const maps={}; for(const k of ['base','normal','rough','ao']) maps[k]=await toBlob(rec.maps[k]);
+      rec.blobs=maps;
+    }
+    return {name:rec.name, glY:rec.glY, thumb:rec.thumb, repeat:rec.repeat, key:rec.key, label:rec.label, modelName:rec.modelName, maps:rec.blobs};
+  }
+  async function unpackRec(d){
+    const maps={};
+    for(const k of ['base','normal','rough','ao']){
+      const bm=await createImageBitmap(d.maps[k]), c=document.createElement('canvas');
+      c.width=bm.width; c.height=bm.height; c.getContext('2d').drawImage(bm,0,0); bm.close?.(); maps[k]=c;
+    }
+    return {name:d.name, glY:d.glY, thumb:d.thumb, repeat:d.repeat||1, key:d.key, label:d.label, modelName:d.modelName, maps, blobs:d.maps};
+  }
+  function saveMatsSoon(){
+    clearTimeout(matSaveT);
+    matSaveT=setTimeout(async()=>{
+      try{
+        await IDB.put('materials',{
+          floor:mats.floor?await packRec(mats.floor):null, floorSize,
+          model:mats.model?await packRec(mats.model):null,
+          parts:await Promise.all(mats.parts.map(packRec))
+        });
+      }catch(e){ console.warn('materials not saved',e); }
+    },400);
+  }
+  async function restoreMats(){
+    try{
+      const d=await IDB.get('materials'); if(!d) return;
+      floorSize=d.floorSize||6;
+      if(d.floor) addMat('floor',await unpackRec(d.floor));
+      if(d.model) addMat('model',await unpackRec(d.model));
+      for(const p of d.parts||[]){ const r=await unpackRec(p); addMat('part',r,r.key,r.label); mats.parts[mats.parts.length-1].modelName=r.modelName; }
+    }catch(e){ console.warn('materials not restored',e); }
+    refreshFloor(); renderMatList();
+  }
+  // a different model: parts belonged to the old one, so they go; floor and whole-model stay
+  function onModelChanged(){
+    const nm=$('m3Name').textContent;
+    const keep=mats.parts.filter(p=>p.modelName===nm);
+    mats.parts.filter(p=>!keep.includes(p)).forEach(freeMat);
+    if(keep.length!==mats.parts.length){ mats.parts=keep; saveMatsSoon(); }
+    paintModel(); renderMatList();
+  }
+  $('m3FloorRep').oninput=function(){ if(!mats.floor) return; setRepeat(mats.floor,+this.value); $('m3FloorRepN').textContent=this.value+'×'; };
+  $('m3FloorRep').onchange=saveMatsSoon;
+  $('m3FloorSize').oninput=function(){ floorSize=+this.value; refreshFloor(); };
+  $('m3FloorSize').onchange=saveMatsSoon;
+
   /* ---------- render loop ---------- */
   let lastT=performance.now();
   function tick(now){
@@ -790,6 +950,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
     if(B.kind()!=='3d') return;                       // 2D stage active: 3D sleeps
     if(window.RS_exporting) return;                   // v2.8: the exporter renders frames itself
+    if(window.RS_ws==='tex') return;                  // v2.9: 🪨 Textures is open, 3D sleeps
     fitRenderer();
     stepScene(now, dt, B.time(), B.mode()==='play', false);
   }
@@ -816,6 +977,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       actionRoot.rotation.y=A.yaw + G.rotation*Math.PI/180;
       spinPivot.rotation.z=-A.rot;
       shadow.position.set(actionRoot.position.x, 0.002 - G.voffset*modelH*1.2, 0);
+      floor.position.set(0, -G.voffset*modelH*1.2, 0);           // v2.9: floor follows the figure's ground
       const lift=Math.max(0,-A.y*3);
       shadow.scale.setScalar(Math.max(0.2,(modelW*1.6+0.2)*S*(1-Math.min(0.6,lift))));
       shadow.material.opacity=1-Math.min(0.7,lift);
@@ -833,8 +995,9 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     renderAt:(t,dt,now,transparent)=>{
       fitRenderer();
       shadow.visible=!transparent;                  // no floor to sit on in a see-through export
+      const fv=floor.visible; if(transparent) floor.visible=false;
       stepScene(now, dt, t, true, true);
-      shadow.visible=true;
+      shadow.visible=true; floor.visible=fv;
       return renderer.domElement;
     },
     // repeat lengths (seconds) of everything that moves, for the loop helper
@@ -850,9 +1013,15 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       if(mixer && clipIdx>=0 && clips[clipIdx]) P.push(clips[clipIdx].duration/sp);
       return P.filter(p=>p>0.05);
     },
-    hasModel:()=>!!model
+    hasModel:()=>!!model,
+    applyMaterial, pickPart, onModelChanged
   });
   requestAnimationFrame(tick);
 
-  restoreSaved();      // last model + its setup, or the demo figure
+  // last model + its setup (or the demo figure), then saved materials, then anything sent while 3D was starting
+  restoreSaved().then(restoreMats).then(()=>{
+    matsReady=true;
+    const q=window.RS3D_pending||[]; window.RS3D_pending=[];
+    q.forEach(applyMaterial);
+  });
 }

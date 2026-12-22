@@ -52,6 +52,7 @@ function restore(){
 
   if(st){
     density=st.density||22; bgKey=st.bgKey||"dark";
+    bgTile=!!st.bgTile; bgTileSize=st.bgTileSize||256;
     G=Object.assign({intensity:1,speed:1,size:1,voffset:0,rotation:0,flipH:false}, st.G||{});
     $("densSlider").value=density; $("densNum").textContent=density; $("densVal").textContent=density<16?"Light":density<28?"Medium":"Fine";
     $("intensity").value=Math.round(G.intensity*100); $("intNum").textContent=G.intensity.toFixed(2)+"×";
