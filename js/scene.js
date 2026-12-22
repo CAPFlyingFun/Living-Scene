@@ -110,6 +110,7 @@ Object.keys(BGS).forEach(function(k){
 });
 function setBg(key,img,keepWater){
   if(!keepWater && window.RSWaterBG) RSWaterBG.stop();     // v2.9.1: a new background ends live water
+  if(window.RSSkyBG) RSSkyBG.stop();                       // v2.9.2: … and a live sky
   bgImg=img; bgKey=key;
   Object.keys(BGS).forEach(function(k){ BGS[k]._el.setAttribute("aria-pressed",(!img&&k===key)?"true":"false"); });
   var bg=$("bg"); bg.classList.remove("checker");

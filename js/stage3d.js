@@ -40,7 +40,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 1000);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6a85, 1.8));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x5a6a85, 1.8); scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3,5,4); scene.add(key);
   const rim = new THREE.DirectionalLight(0xc0d9ff, 1.1); rim.position.set(-3,2,-4); scene.add(rim);
 
@@ -790,7 +790,8 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
      floor plane · whole model · one part (tap it). Kept on this device in IndexedDB ('materials').
      Textures are capped to what the GPU can hold (max 4096 here) so phones stay smooth. */
   const MAT_CAP=Math.min(4096, renderer.capabilities.maxTextureSize||4096);
-  const mats={floor:null, model:null, parts:[]};          // rec: {name,glY,repeat,thumb,maps:{base..ao canvases},mat}
+  const mats={floor:null, model:null, parts:[]};
+  let skyS=null, skyMesh=null, skyEnv=null;          // v2.9.2: 🌅 sky (see below)          // rec: {name,glY,repeat,thumb,maps:{base..ao canvases},mat}
   let floorSize=6, matSaveT=0, picking=null;
   // (160×160 squares so moving water can raise real waves on it)
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(1,1,160,160), new THREE.MeshStandardMaterial({color:0x777777}));
@@ -848,6 +849,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     if(mats.floor) rows.push(['Floor',mats.floor,()=>{ freeMat(mats.floor); mats.floor=null; }]);
     if(mats.model) rows.push(['Whole model',mats.model,()=>{ freeMat(mats.model); mats.model=null; }]);
     mats.parts.forEach(p=>rows.push(['Part: '+p.label,p,()=>{ freeMat(p); mats.parts=mats.parts.filter(q=>q!==p); }]));
+    if(skyS) rows.push(['🌅 Sky',{name:skyS.name,thumb:''},()=>{ setSky(null); }]);
     $('m3MatCount').textContent=rows.length?rows.length+' on':'none';
     rows.forEach(([lbl,rec,del])=>{
       const r=document.createElement('div'); r.className='matrow';
@@ -954,6 +956,49 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
   $('m3FloorSize').oninput=function(){ floorSize=+this.value; refreshFloor(); if(mats.floor?.waterCtl) mats.floor.waterCtl.uniforms.uWDisp.value=waterDisp(mats.floor); };
   $('m3FloorSize').onchange=saveMatsSoon;
 
+  /* ---------- v2.9.2: 🌅 sky around the model (from 🪨 Textures → Sky; js/sky.js) ----------
+     A box round the camera whose shader paints GDM's procedural sky. With 💡 on, the sky's sun/moon and
+     sky light also light the model (GDM's own light values), and moving water reflects the sky. */
+  const LIGHTS0={hemiSky:hemi.color.clone(), hemiGround:hemi.groundColor.clone(), hemiI:hemi.intensity,
+    keyC:key.color.clone(), keyI:key.intensity, keyP:key.position.clone(), rimI:rim.intensity};
+  function makeSkyMesh(){
+    const U={}; ['uZenith','uHorizon','uGlow','uSun','uSunDir','uMoonDir','uCloudLit','uCloudShade'].forEach(k=>U[k]={value:new THREE.Vector3()});
+    ['uGlowAmount','uStars','uMoon','uCloud','uStorm','uAurora','uBands','uFlash','uPh','uLoop','uCloudSpeed','uSunSize','uSeed'].forEach(k=>U[k]={value:0});
+    const mat=new THREE.ShaderMaterial({name:'LivingSceneSky', uniforms:U, side:THREE.BackSide, depthTest:false, depthWrite:false, toneMapped:false,
+      vertexShader:'varying vec3 vDir; void main(){ vDir=position; vec4 at=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=at.xyww; }',
+      fragmentShader:'#include <common>\n'+window.RSSky.GLSL+'\nvarying vec3 vDir; void main(){ vec3 c=skyColor(vDir); c=c*1.25; c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14); gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);\n#include <colorspace_fragment>\n}'});
+    const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),mat);
+    m.frustumCulled=false; m.renderOrder=-1e9; m.name='sky';
+    return m;
+  }
+  function setSky(S){
+    skyS=S?window.RSSky.clean(S):null;
+    if(skyS && !skyMesh){ skyMesh=makeSkyMesh(); scene.add(skyMesh); }
+    if(skyMesh) skyMesh.visible=!!skyS;
+    if(!skyS || !skyS.lightModel) restoreLights();
+    renderMatList(); saveSkySoon();
+  }
+  function restoreLights(){
+    hemi.color.copy(LIGHTS0.hemiSky); hemi.groundColor.copy(LIGHTS0.hemiGround); hemi.intensity=LIGHTS0.hemiI;
+    key.color.copy(LIGHTS0.keyC); key.intensity=LIGHTS0.keyI; key.position.copy(LIGHTS0.keyP); rim.intensity=LIGHTS0.rimI;
+  }
+  const v3=(u,a)=>u.value.set(a[0],a[1],a[2]);
+  function updateSky(now){
+    if(!skyS || !skyMesh) return;
+    const E=skyEnv=window.RSSky.env(skyS, now/1000), u=window.RSSky.uniforms(skyS,E), U=skyMesh.material.uniforms;
+    for(const k in u){ if(!U[k]) continue; if(Array.isArray(u[k])) v3(U[k],u[k]); else U[k].value=u[k]; }
+    if(skyS.lightModel){
+      // GDM's light values, scaled to this stage's (its daylight = this stage's normal light)
+      hemi.color.setRGB(...E.hemiSky); hemi.groundColor.setRGB(...E.hemiGround); hemi.intensity=E.hemiIntensity*(LIGHTS0.hemiI/1.7);
+      key.color.setRGB(...E.keyColour); key.intensity=E.keyIntensity*(LIGHTS0.keyI/1.5);
+      key.position.set(E.keyDir[0]*6, E.keyDir[1]*6, E.keyDir[2]*6);
+      rim.intensity=LIGHTS0.rimI*(0.3+0.7*(1-E.night));
+    }
+    for(const r of [mats.floor, mats.model, ...mats.parts]) if(r?.waterCtl) r.waterCtl.uniforms.uWSky.value.setRGB(...E.seaSky);
+  }
+  let skySaveT=0;
+  function saveSkySoon(){ clearTimeout(skySaveT); skySaveT=setTimeout(()=>IDB.put('sky',skyS).catch(()=>{}),300); }
+
   /* ---------- render loop ---------- */
   let lastT=performance.now();
   function tick(now){
@@ -970,6 +1015,7 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     const G=B.G(), testT=now/1000*1.7*G.speed;
     // v2.9.1: moving water runs on the clock (exports step it frame by frame, so loops line up)
     for(const r of [mats.floor, mats.model, ...mats.parts]) r?.waterCtl?.set(now/1000);
+    updateSky(now);                                    // 🌅
     if(model){
       // 1) base pose: rest pose, or the saved-pose loop while playing
       if(playing && poses.length>=2) applyPoseLoop(t);
@@ -1008,9 +1054,9 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
     renderAt:(t,dt,now,transparent)=>{
       fitRenderer();
       shadow.visible=!transparent;                  // no floor to sit on in a see-through export
-      const fv=floor.visible; if(transparent) floor.visible=false;
+      const fv=floor.visible, sv=skyMesh?.visible; if(transparent){ floor.visible=false; if(skyMesh) skyMesh.visible=false; }
       stepScene(now, dt, t, true, true);
-      shadow.visible=true; floor.visible=fv;
+      shadow.visible=true; floor.visible=fv; if(skyMesh) skyMesh.visible=!!sv;
       return renderer.domElement;
     },
     // repeat lengths (seconds) of everything that moves, for the loop helper
@@ -1025,15 +1071,18 @@ function start3D(THREE, OrbitControls, GLTFLoader, TransformControls){
       if(poses.length>=2) P.push(poses.length*poseDur/sp);
       if(mixer && clipIdx>=0 && clips[clipIdx]) P.push(clips[clipIdx].duration/sp);
       for(const r of [mats.floor, mats.model, ...mats.parts]) if(r?.waterCtl?.loop) P.push(r.waterCtl.loop);   // 🌊
+      if(skyS) P.push(skyS.dayCycle?skyS.cycleSeconds:skyS.loopSeconds);                                         // 🌅
       return P.filter(p=>p>0.05);
     },
     hasModel:()=>!!model,
-    applyMaterial, pickPart, onModelChanged
+    applyMaterial, pickPart, onModelChanged, setSky
   });
   requestAnimationFrame(tick);
 
   // last model + its setup (or the demo figure), then saved materials, then anything sent while 3D was starting
-  restoreSaved().then(restoreMats).then(()=>{
+  restoreSaved().then(restoreMats).then(async()=>{
+    try{ const s=await IDB.get('sky'); if(s) setSky(s); }catch(e){}
+    if(window.RS3D_pendingSky){ setSky(window.RS3D_pendingSky); window.RS3D_pendingSky=null; }
     matsReady=true;
     const q=window.RS3D_pending||[]; window.RS3D_pending=[];
     q.forEach(applyMaterial);

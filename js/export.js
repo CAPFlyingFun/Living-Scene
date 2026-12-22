@@ -83,6 +83,7 @@ function exLoopPeriods(){
       (h.ch||[]).forEach(function(c){ if(c.speed) P.push(w2p(1.7*sp*c.speed)); });
     });
     if(window.RSWaterBG && RSWaterBG.period()) P.push(RSWaterBG.period());   // v2.9.1: moving water loops too
+    if(window.RSSkyBG && RSSkyBG.period()) P.push(RSSkyBG.period());         // v2.9.2: so does a live sky
   } else if(window.RS3D && window.RS3D.loopPeriods){ P=P.concat(window.RS3D.loopPeriods()); }
   var A={float:0.6,rock:0.8,breathe:0.7,bounce:2.4,sway:0.7,walk:3.2,turntable:0.6};   // whole-figure Action loops
   if(actLoop!=="none" && A[actLoop]) P.push(w2p(1.7*sp*A[actLoop]));
@@ -186,6 +187,7 @@ function exComposite(src,crop,out,transparent){
     exLayer(x,crop,out,function(c){
       c.fillStyle="#0a0b0e"; c.fillRect(0,0,W,H);
       var wbg=(kind==="2d" && window.RSWaterBG && RSWaterBG.active())?RSWaterBG.renderAt(exNowMs/1000,W,H,Math.max(1,out.w/crop.w)):null;
+      if(!wbg && kind==="2d" && window.RSSkyBG && RSSkyBG.active()) wbg=RSSkyBG.renderAt(exNowMs/1000,W,H,Math.max(1,out.w/crop.w));   // v2.9.2: live sky
       if(wbg){ c.drawImage(wbg,0,0,W,H); }   // v2.9.1: live water background, this frame's moment
       else if(bi && bgTile){   // v2.9: tiled background, same tile size as on screen
         var ts=bgTileSize;

@@ -430,6 +430,8 @@
     <div class="stagewrap">
       <div class="stage txstage" id="txStage">
         <canvas id="txView"></canvas>
+        <canvas id="skyView"></canvas><!-- v2.9.2: 🌅 live sky preview -->
+        <div class="txviews" id="skyViews"></div>
         <div class="txviews" id="txViews"></div>
         <div class="txstatus" id="txStatus">Ready.</div>
         <div class="txbusy" id="txBusy"><i></i></div>
@@ -441,6 +443,7 @@
         <div class="grouphd"><span>Texture</span><span class="val" id="txName">—</span></div>
         <div class="pillrow" id="txMode"></div>
       </div>
+      <div class="group" id="txSky" style="display:none"></div>
       <div class="group" id="txCreateSrc"></div>
       <div class="group" id="txConvertSrc"></div>
       <div class="group" id="txStructure"></div>
@@ -483,11 +486,13 @@
 <script src="js/export.js"></script>
 <script src="js/texture/tex-engine.js"></script>
 <script src="js/water.js"></script>
+<script src="js/sky.js"></script>
 <script src="js/texture/tex-core.js"></script>
 <script src="js/texture/tex-store.js"></script>
 <script src="js/texture/tex-ui.js"></script>
 <script src="js/texture/tex-export.js"></script>
 <script src="js/texture/tex-send.js"></script>
+<script src="js/texture/tex-sky.js"></script>
 <script src="js/app.js"></script>
 <!-- 3D stage (ES module, loads Three.js only when you switch to Model (3D)) -->
 <script type="module" src="js/stage3d.js"></script>

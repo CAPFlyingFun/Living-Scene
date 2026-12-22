@@ -213,6 +213,7 @@ function txBuildLibrary(){
   var dl=txEl("button","btn danger",TXE.libDeleting?"Done":"Delete…");
   dl.addEventListener("click",function(){ TXE.libDeleting=!TXE.libDeleting; txBuildLibrary(); });
   r2.appendChild(dl); b.appendChild(r2);
+  if(TX.mode==="sky"){ txHint(b,"Skies save here with all their settings; tap one to open it."); txLibThumbs(th,hd); return; }
   txSub(b,"Project file (works with Texture Lab v0.4)");
   var r3=txEl("div","row2"), ps=txEl("button","btn","Save project"), pl=txEl("button","btn","Open project");
   ps.addEventListener("click",txSaveProject); pl.addEventListener("click",function(){ $("txProjFile").click(); });
@@ -220,6 +221,9 @@ function txBuildLibrary(){
   if(!$("txProjFile")){ var fi=txEl("input"); fi.type="file"; fi.id="txProjFile"; fi.accept=".json,application/json"; document.body.appendChild(fi);
     fi.addEventListener("change",function(){ var f=this.files&&this.files[0]; this.value=""; if(f) txLoadProject(f); }); }
   txHint(b,"The library keeps settings and your original photo, so you can come back and keep editing. Project files hold settings only (no photos), same as the Lab.");
+  txLibThumbs(th,hd);
+}
+function txLibThumbs(th,hd){
   TxDB.libAll().then(function(items){
     items.sort(function(a,b){ return (b.updated||0)-(a.updated||0); });
     hd.querySelector(".val").textContent=items.length+(items.length===1?" texture":" textures");
@@ -227,7 +231,7 @@ function txBuildLibrary(){
     if(!items.length){ th.innerHTML='<span class="hint" style="margin:0">Nothing saved yet.</span>'; return; }
     items.forEach(function(it){
       var t=txEl("button","txthumb"); t.innerHTML='<img alt=""><span></span>';
-      t.querySelector("img").src=it.thumb||""; t.querySelector("span").textContent=(TXE.libDeleting?"✕ ":"")+it.name;
+      t.querySelector("img").src=it.thumb||""; t.querySelector("span").textContent=(TXE.libDeleting?"✕ ":"")+(it.mode==="sky"?"🌅 ":"")+it.name;
       t.addEventListener("click",function(){
         if(TXE.libDeleting){ TxDB.libDel(it.id).then(txBuildLibrary); return; }
         txLibOpen(it);
@@ -237,8 +241,13 @@ function txBuildLibrary(){
   }).catch(function(){ hd.querySelector(".val").textContent="unavailable"; });
 }
 async function txLibSave(){
-  if(!TX.maps||!TX.maps.base){ txStatus("Nothing to save yet."); return; }
   var name=($("txLibName").value||txCurrentName()).trim().slice(0,64)||"texture";
+  if(TX.mode==="sky"){   // v2.9.2: 🌅 skies save to the library too
+    var sk={id:"s"+Date.now()+Math.floor(Math.random()*1e4),name:name,mode:"sky",sky:Object.assign({},TXK.S,{name:name}),preset:TXK.preset,thumb:txSkyThumb(),updated:Date.now()};
+    try{ await TxDB.libPut(sk); txStatus("Saved “"+name+"” to the Texture Library."); txBuildLibrary(); }catch(e){ txStatus("Couldn't save: "+e.message); }
+    return;
+  }
+  if(!TX.maps||!TX.maps.base){ txStatus("Nothing to save yet."); return; }
   var it=txCurItem();
   var item={id:"t"+Date.now()+Math.floor(Math.random()*1e4),name:name,mode:TX.mode,S:Object.assign({},TX.S),preset:TX.preset,
     srcName:TX.srcName,source:(TX.mode==="convert"&&it)?{blob:it.blob,fileName:it.fileName,name:it.name}:null,
@@ -247,6 +256,7 @@ async function txLibSave(){
   catch(e){ txStatus("Couldn't save: "+e.message); }
 }
 async function txLibOpen(item){
+  if(item.mode==="sky"){ TX.mode="sky"; TXK.S=RSSky.clean(item.sky); TXK.preset=item.preset||null; txBuildPanel(); txStatus("Opened “"+item.name+"”."); txSaveSoon(); return; }
   TX.mode=item.mode==="convert"?"convert":"create"; TX.S=txClean(item.S); TX.preset=item.preset||null; TX.srcName=item.srcName||item.name;
   if(TX.mode==="create") TX.S.procName=TX.S.procName||item.name;
   if(item.source && item.source.blob){

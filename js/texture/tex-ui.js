@@ -80,9 +80,15 @@ function txChips(box,key,list,onPick){
 function txBuildPanel(){
   TX.built=true;
   // mode
-  buildChips($("txMode"),["Create","Convert photo"],TX.mode==="create"?"Create":"Convert photo",function(l){
-    TX.mode=(l==="Create")?"create":"convert"; txBuildPanel(); txSchedule();
+  buildChips($("txMode"),["Create","Convert photo","🌅 Sky"],TX.mode==="create"?"Create":TX.mode==="sky"?"🌅 Sky":"Convert photo",function(l){
+    TX.mode=(l==="Create")?"create":(l==="🌅 Sky")?"sky":"convert"; txBuildPanel(); txSchedule();
   });
+  // v2.9.2: 🌅 Sky mode has its own panel; the texture sections step aside (the Texture Library stays)
+  var isSky=(TX.mode==="sky");
+  document.body.classList.toggle("tx-sky",isSky);
+  ["txCreateSrc","txConvertSrc","txStructure","txWater","txLayers","txColor","txHeight","txPBR","txRes","txSend","txExport"].forEach(function(id){ $(id).style.display=isSky?"none":""; });
+  $("txSky").style.display=isSky?"block":"none";
+  if(isSky){ $("txName").textContent=(typeof TXK!=="undefined")?TXK.S.name:"sky"; if(typeof txSkyBuild==="function") txSkyBuild(); if(typeof txBuildLibrary==="function") txBuildLibrary(); return; }
   var isC=(TX.mode==="create"), isW=isC && TX.S.materialPattern==="water";
   ["txCreateSrc","txStructure"].forEach(function(id){ $(id).style.display=isC?"block":"none"; });
   ["txLayers","txColor"].forEach(function(id){ $(id).style.display=(isC&&!isW)?"block":"none"; });
@@ -259,7 +265,7 @@ function txResNote(){
 }
 
 /* ---------- settings flow ---------- */
-function txCurrentName(){ return TX.mode==="create"?txStem(TX.S.procName):(TX.srcName||"texture"); }
+function txCurrentName(){ return TX.mode==="sky"?txStem((typeof TXK!=="undefined"&&TXK.S.name)||"sky"):TX.mode==="create"?txStem(TX.S.procName):(TX.srcName||"texture"); }
 function txCaptureConvert(){ var o={}; TX_CONVERT_KEYS.forEach(function(k){ o[k]=TX.S[k]; }); return o; }
 function txApplyConvert(v){ Object.keys(v||{}).forEach(function(k){ if(TX_CONVERT_KEYS.indexOf(k)>=0) TX.S[k]=v[k]; }); TX.S=txClean(TX.S); }
 function txApplyPreset(name){
@@ -279,6 +285,7 @@ function txSchedule(){ clearTimeout(txTimer); txTimer=setTimeout(txRender,120); 
 function txStatus(t){ $("txStatus").textContent=t; }
 function txReleaseMaps(m){ if(!m) return; Object.keys(m).forEach(function(k){ if(m[k] && m[k].getContext) txRelease(m[k]); }); }
 async function txRender(){
+  if(TX.mode==="sky") return;                     // 🌅 the sky draws itself live (tex-sky.js)
   if(TX.busy){ TX.dirty=true; return; }          // newest settings get rendered when this one finishes
   TX.busy=true; TX.dirty=false;
   var token=++TX.token, S=Object.assign({},TX.S), size=txPreviewSize(S), mode=TX.mode;
@@ -400,13 +407,15 @@ function txSaveSoon(){ clearTimeout(txSaveT); txSaveT=setTimeout(txSaveSession,7
 function txSaveSession(){
   if(!TX.opened) return;
   var sess={v:1,mode:TX.mode,S:TX.S,preset:TX.preset,view:TX.view,srcName:TX.srcName,active:TX.active,
+    sky:(typeof TXK!=="undefined")?{S:TXK.S,preset:TXK.preset}:null,
     batch:TX.batch.map(function(it){ return {blob:it.blob,fileName:it.fileName,name:it.name,settings:it.settings}; })};
   TxDB.put("session",sess).catch(function(e){ console.warn("Texture session not saved",e); });
 }
 async function txRestoreSession(){
   var s=null; try{ s=await TxDB.get("session"); }catch(e){}
   if(!s){ txApplyPreset("rocky"); return; }
-  TX.mode=s.mode==="convert"?"convert":"create"; TX.S=txClean(s.S); TX.preset=s.preset||null; TX.view=s.view||"base"; TX.srcName=s.srcName||"texture";
+  TX.mode=(s.mode==="convert"||s.mode==="sky")?s.mode:"create"; TX.S=txClean(s.S);
+  if(s.sky && typeof TXK!=="undefined"){ TXK.S=RSSky.clean(s.sky.S); TXK.preset=s.sky.preset||null; } TX.preset=s.preset||null; TX.view=s.view||"base"; TX.srcName=s.srcName||"texture";
   TX.batch=[];
   for(var i=0;i<(s.batch||[]).length;i++){
     var b=s.batch[i];
