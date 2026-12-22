@@ -29,7 +29,8 @@ body{
 
 .topbar{
   flex:0 0 auto;display:flex;align-items:center;gap:10px;
-  padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;
+  /* v2.9: same 10px above the buttons (from the bottom of the Dynamic Island, ~11px above the safe-area edge) as below them */
+  padding:max(10px, calc(env(safe-area-inset-top) - 1px)) 12px 10px;
   border-bottom:1px solid var(--line);
   background:linear-gradient(180deg,rgba(20,21,25,.92),rgba(11,12,14,.92));z-index:20;
 }
