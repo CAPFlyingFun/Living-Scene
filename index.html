@@ -22,12 +22,7 @@
 
   <div class="topbar">
     <div class="brand"><span class="dot"></span>
-      <div style="min-width:0"><h1>Rig Studio</h1><small><span class="brandsub">2D mesh · 3D bones · </span><span id="appVer">v2.7.0</span></small></div>
-    </div>
-    <!-- v2.9: two workspaces -->
-    <div class="seg wsseg" id="wsSeg">
-      <button id="wsAnim" aria-pressed="true">🎬 Animate</button>
-      <button id="wsTex" aria-pressed="false">🪨 Textures</button>
+      <div style="min-width:0"><h1>Rig Studio</h1><small>2D mesh · 3D bones · <span id="appVer">v2.7.0</span></small></div>
     </div>
     <span class="topspace"></span>
     <div class="seg" id="modeSeg">
@@ -461,6 +456,12 @@
     </div>
   </div>
 
+
+  <!-- v2.9: two workspaces, as a tab bar at the bottom (clear of the iPhone camera cut-out up top) -->
+  <nav class="tabbar" id="wsSeg">
+    <button id="wsAnim" aria-pressed="true"><span class="ti">🎬</span><span>Animate</span></button>
+    <button id="wsTex" aria-pressed="false"><span class="ti">🪨</span><span>Textures</span></button>
+  </nav>
 
 <!-- App scripts: plain JS, no build step. They share one global scope and must stay in this order. -->
 <script src="js/viewport.js"></script>
