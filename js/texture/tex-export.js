@@ -213,6 +213,7 @@ function txBuildLibrary(){
   var dl=txEl("button","btn danger",TXE.libDeleting?"Done":"Delete…");
   dl.addEventListener("click",function(){ TXE.libDeleting=!TXE.libDeleting; txBuildLibrary(); });
   r2.appendChild(dl); b.appendChild(r2);
+  if(typeof txLookSection==="function") txLookSection(b);   // v2.9.3: 📋 look files for other agents
   if(TX.mode==="sky"){ txHint(b,"Skies save here with all their settings; tap one to open it."); txLibThumbs(th,hd); return; }
   txSub(b,"Project file (works with Texture Lab v0.4)");
   var r3=txEl("div","row2"), ps=txEl("button","btn","Save project"), pl=txEl("button","btn","Open project");

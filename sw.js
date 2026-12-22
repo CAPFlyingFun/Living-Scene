@@ -2,7 +2,7 @@
    Makes the app work offline. Every file below is saved on install.
    Bump VERSION with each release: the new worker installs, takes over,
    and the page reloads once onto the new version. */
-const VERSION = "2.9.2";
+const VERSION = "2.9.3";
 const CACHE = "living-scene-v" + VERSION;
 const FILES = [
   "./",
@@ -35,6 +35,7 @@ const FILES = [
   "js/texture/tex-export.js",
   "js/texture/tex-send.js",
   "js/texture/tex-sky.js",
+  "js/texture/tex-look.js",
   "js/texture/tex-store.js",
   "js/texture/tex-ui.js",
   "js/texture/tex-worker.js",
