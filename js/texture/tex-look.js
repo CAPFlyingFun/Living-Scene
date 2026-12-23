@@ -42,6 +42,8 @@ var LOOK_MEANING={
   waterDeep:"deep water colour", waterShallow:"shallow water colour", waterFoam:"foam colour",
   waterReflect:"extra: sky reflection (fresnel sheen)", waterRefract:"extra: sandy bottom seen through the water",
   waterCaustics:"extra: dancing light (caustics)",
+  waterNet:"light net strength (%): the bright wobbly lines of sunlight on a pool floor, baked into the maps and moving in animation",
+  netScale:"light net size: how many cells across one tile",
   // skies
   hour:"time of day, 0–24 (13.25 = 1:15 pm). The sun rises due east, peaks 59° up in the south at noon, sets due west",
   dayCycle:"true = time runs through the whole day", cycleSeconds:"seconds for one whole day when the day cycle is on",
@@ -82,7 +84,7 @@ var TX_TEX_KEYS=["materialPattern","patternDirection","patternStretch","shapeSha
   "detailScale","detailStrength","grainDensity","grainAmount","microSharpness","colorContrast","colorVariation","colorDetail","lowColor","midColor","highColor",
   "heightLow","heightHigh","normalStrength","normalY","roughness","roughVariation","aoStrength","aoRadius","seed","resolution"];
 var TX_WATER_KEYS=["waterLayers","waveHeight","waveLength","waveDirection","waveSpread","waveCrest","waveWarp","rippleDensity","rippleStrength",
-  "flowSpeed","loopSeconds","waterClear","foamAmount","waterDeep","waterShallow","waterFoam","waterReflect","waterRefract","waterCaustics",
+  "flowSpeed","loopSeconds","waterClear","foamAmount","waterNet","netScale","waterDeep","waterShallow","waterFoam","waterReflect","waterRefract","waterCaustics",
   "normalStrength","normalY","roughness","roughVariation","aoStrength","seed","resolution"];
 var SKY_KEYS=["hour","dayCycle","cycleSeconds","event","clouds","cloudSpeed","stars","sunTurn","sunSize","loopSeconds","seed","customMix","zenith","horizon","glow","lightModel"];
 

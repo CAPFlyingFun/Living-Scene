@@ -207,6 +207,7 @@ function waterSpec(S){
     layers:layers, ampSum:ampSum,
     height:n("waveHeight")/100, crest:n("waveCrest")/100, warp:n("waveWarp")/100,
     rippleFreq:Math.max(2,Math.round(n("rippleDensity"))), ripple:n("rippleStrength")/100,
+    net:(n("waterNet")||0)/100, netScale:Math.max(2,Math.round(n("netScale")||6)),
     scroll1:s1, scroll2:s2, loop:Math.max(1,n("loopSeconds")), moving:flow>0,
     clear:n("waterClear")/100, foam:n("foamAmount")/100,
     deep:S.waterDeep, shallow:S.waterShallow, foamColor:S.waterFoam,
@@ -239,15 +240,29 @@ function makeWaterRow(size,S,part){
   var rip2=latticeSampler(Math.min(limit,W.rippleFreq*3),Math.min(limit,W.rippleFreq*3),seed+557,.1);
   var wa=fractalSampler(3,3,seed+71,3,64,0), wb=fractalSampler(4,4,seed+97,3,64,0);
   var deep=hexToRgb(W.deep), shallow=hexToRgb(W.shallow), foamC=hexToRgb(W.foamColor);
-  var onlyRipple=(part==="ripple");
+  var onlyRipple=(part==="ripple"), onlyNet=(part==="net");
+  // v2.9.5 · 🏊 the light net (caustics, like sun through a pool's surface): the edges of a periodic
+  // cell pattern, bent by slow noise so the lines wobble. Tiles like everything else.
+  var net=(W.net>0||onlyNet)?(function(){
+    var ns=W.netScale, cell=cellularSampler(ns,ns,seed+611);
+    var wx=fractalSampler(Math.min(limit,ns*2),Math.min(limit,ns*2),seed+613,3,limit,0), wy=fractalSampler(Math.min(limit,ns*2),Math.min(limit,ns*2),seed+617,3,limit,0);
+    return function(u,v){
+      var su=u+(wx(u,v)-.5)*.9/ns, sv=v+(wy(u,v)-.5)*.9/ns, c=cell(((su%1)+1)%1,((sv%1)+1)%1), gap=c.f2-c.f1;
+      return clamp((1-smoothstep(0,.05,gap))*.85+(1-smoothstep(0,.2,gap))*.3);
+    };
+  })():null;
+  var lite=mixColor(shallow,[255,255,255],.45);
   return function(y,height,hOff,rgba,rOff){
     for(var x=0;x<size;x++){
       var u=(x+.5)/size, v=(y+.5)/size, j=rOff+x*4;
+      if(onlyNet){ var nv=net(u,v), b=Math.round(nv*255); height[hOff+x]=nv; rgba[j]=rgba[j+1]=rgba[j+2]=b; rgba[j+3]=255; continue; }
       var w=onlyRipple?.5:waterWaves(W,u,v,0,wa(u,v)-.5,wb(u,v)-.5);
       var r=rip(u,v)*.75+rip2(u,v)*.25;
-      var h=clamp(.5+(w-.5)*(onlyRipple?0:W.height)*1.6+(r-.5)*W.ripple*.9);
+      var nt=(net && !onlyRipple && W.net>0)?net(u,v)*W.net:0;
+      var h=clamp(.5+(w-.5)*(onlyRipple?0:W.height)*1.6+(r-.5)*W.ripple*.9+nt*.22);
       height[hOff+x]=h;
       var c=mixColor(deep,shallow,smoothstep(.2,.9,h));
+      if(nt>0) c=mixColor(c,lite,nt);
       // foam: on the highest crests, broken up by the ripples so it streaks instead of making dots
       var crestF=onlyRipple?0:smoothstep(.86-W.foam*.42,1.0-W.foam*.12,w+(r-.5)*.25);
       var foam=W.foam>0?clamp(crestF*(.45+.55*smoothstep(.3,.62,r))*Math.min(1,W.foam*2.2)):0;
@@ -588,6 +603,6 @@ root.TexEngine={
   build:build, handle:handle, generateProcedural:generateProcedural, heightFromImage:heightFromImage,
   grayData:grayData, normalData:normalData, roughData:roughData, aoData:aoData, reliefData:reliefData,
   hexToRgb:hexToRgb, waterSpec:waterSpec, waterWaves:waterWaves, waterWarpField:waterWarpField,
-  makeRow:makeRow, buildBand:buildBand, PngStream:PngStream
+  makeRow:makeRow, buildBand:buildBand, PngStream:PngStream, crc32:crc32
 };
 })(typeof self!=="undefined"?self:this);

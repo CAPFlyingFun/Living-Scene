@@ -134,6 +134,34 @@ async function txBigMaps(maps,size,S,progress){
 }
 function txMapOrder(n){ var o=["BaseColor","Height","Normal","Roughness","AO"]; for(var i=0;i<o.length;i++) if(n.indexOf("_"+o[i])>=0) return i; return 9; }
 
+/* ---------- v2.9.5: 📦 ZIP of finished files, without copying them ----------
+   The ZIP is a list of pieces (headers + the files themselves), so it doesn't need a second
+   112 MB copy in memory; only the checksums are worked out, a chunk at a time.
+   Stored (not re-compressed): PNG and JPEG are already compressed. */
+async function txZipFiles(files,progress){
+  var enc=new TextEncoder(), parts=[], central=[], offset=0, d=new Date();
+  var dosTime=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), dosDate=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+  var total=files.reduce(function(a,f){ return a+f.size; },0), seen=0;
+  for(var i=0;i<files.length;i++){
+    var f=files[i], name=enc.encode(f.name.split("/").pop()), crc=0xFFFFFFFF;
+    var reader=f.stream().getReader();
+    for(;;){ var r=await reader.read(); if(r.done) break; crc=TexEngine.crc32(r.value,crc); seen+=r.value.length; if(progress) progress(seen/total); }
+    crc=(crc^0xFFFFFFFF)>>>0;
+    var lh=new Uint8Array(30+name.length), lv=new DataView(lh.buffer);
+    lv.setUint32(0,0x04034b50,true); lv.setUint16(4,20,true); lv.setUint16(6,0x0800,true); lv.setUint16(8,0,true);
+    lv.setUint16(10,dosTime,true); lv.setUint16(12,dosDate,true); lv.setUint32(14,crc,true);
+    lv.setUint32(18,f.size,true); lv.setUint32(22,f.size,true); lv.setUint16(26,name.length,true); lv.setUint16(28,0,true); lh.set(name,30);
+    var ch=new Uint8Array(46+name.length), cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true); cv.setUint16(8,0x0800,true); cv.setUint16(10,0,true);
+    cv.setUint16(12,dosTime,true); cv.setUint16(14,dosDate,true); cv.setUint32(16,crc,true); cv.setUint32(20,f.size,true); cv.setUint32(24,f.size,true);
+    cv.setUint16(28,name.length,true); cv.setUint32(42,offset,true); ch.set(name,46);
+    parts.push(lh,f); central.push(ch); offset+=lh.length+f.size;
+  }
+  var cdSize=central.reduce(function(a,c){ return a+c.length; },0), end=new Uint8Array(22), ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(8,files.length,true); ev.setUint16(10,files.length,true); ev.setUint32(12,cdSize,true); ev.setUint32(16,offset,true);
+  return new Blob(parts.concat(central,[end]),{type:"application/zip"});
+}
+
 /* ---------- result list: one 📤 per file (a fresh tap each, as iPhone requires) ---------- */
 function txShowFiles(files,info,listId,prevId,infoId,cardId){
   var list=$(listId); if(!list) return;
@@ -149,6 +177,22 @@ function txShowFiles(files,info,listId,prevId,infoId,cardId){
     b.addEventListener("click",function(){ txShareFiles([f]); });
     list.appendChild(r);
   });
+  // 📦 one ZIP of all of them (made on a tap; then a fresh 📤 tap shares it)
+  var zb=txEl("button","btn wide","📦 Make one ZIP of all "+files.length+" files"); zb.style.marginTop="10px";
+  zb.addEventListener("click",async function(){
+    zb.disabled=true; zb.textContent="Making ZIP…";
+    try{
+      var blob=await txZipFiles(files,function(p){ zb.textContent="Making ZIP… "+Math.round(p*100)+"%"; });
+      var base=(files[0].name.split("_")[0]||"textures"), size=(files[0].name.match(/_(\d+)\.\w+$/)||[0,""])[1];
+      var zf=new File([blob],base+(size?"_"+size:"")+"_maps.zip",{type:"application/zip"});
+      var r=txEl("div","matrow"); r.innerHTML='<span></span><button class="btn">📤</button>';
+      r.querySelector("span").textContent="📦 "+zf.name+" · "+(zf.size/1048576).toFixed(1)+" MB";
+      var sb=r.querySelector("button"); sb.style.cssText="height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--ember);background:var(--panel-2);color:var(--ink);";
+      sb.addEventListener("click",function(){ txShareFiles([zf]); });
+      zb.replaceWith(r);
+    }catch(e){ zb.disabled=false; zb.textContent="📦 Couldn't make the ZIP ("+e.message+"). Try again"; }
+  });
+  list.appendChild(zb);
 }
 async function txShareFiles(files){
   try{ if(navigator.canShare && navigator.canShare({files:files})){ await navigator.share({files:files,title:files.length===1?files[0].name:"Living Scene"}); return; } }

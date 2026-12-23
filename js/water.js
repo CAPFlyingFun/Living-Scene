@@ -22,6 +22,8 @@ var RSWater=(function(){
     "uniform vec2 uWS1, uWS2;",        // ripple scroll: whole tiles per loop
     "uniform sampler2D uWarp;",        // natural variation field (RG)
     "uniform sampler2D uWRip;",        // ripple-only normal map
+    "uniform sampler2D uWNet;",        // v2.9.5 · 🏊 light net (pool caustics), grey
+    "uniform float uWNetA, uWMoving;",
     "uniform vec3 uWDeep, uWShallow, uWFoamC, uWSky, uWBed0, uWBed1;",
     "float wLayer(int i){ return i==0?uWM.x:(i==1?uWM.y:(i==2?uWM.z:uWM.w)); }",
     // x = height 0..1, yz = slope per tile
@@ -48,11 +50,20 @@ var RSWater=(function(){
     "  r1.y*=uWFlipY; r2.y*=uWFlipY;",
     "  vec2 rip=r1.xy+r2.xy*0.6;",
     "  o.n=normalize(vec3(W.yz*uWGrad*uWHeight+rip*uWRipN,1.0));",
+    // the light net: two copies drifting a whole number of tiles per loop (one copy when still)
+    "  float net=0.0;",
+    "  if(uWNetA>0.0){",
+    "    float n1=texture2D(uWNet,uv+uWS1*ph+o.n.xy*0.015).r;",
+    "    float n2=texture2D(uWNet,uv+vec2(0.37,0.61)-uWS2*ph+o.n.xy*0.015).r;",
+    "    net=clamp(max(n1,n2*0.85*uWMoving)*uWNetA,0.0,1.0);",
+    "  }",
     "  float hh=clamp(0.5+(W.x-0.5)*uWHeight*1.6+rip.x*0.08,0.0,1.0);",
-    "  vec3 col=mix(uWDeep,uWShallow,smoothstep(0.2,0.9,hh));",
+    "  vec3 col=mix(uWDeep,uWShallow,smoothstep(0.2,0.9,hh+net*0.22));",
     "  float foam=uWFoam>0.0?smoothstep(0.86-uWFoam*0.42,1.0-uWFoam*0.12,W.x+(length(rip)-0.3)*0.25)*min(1.0,uWFoam*2.2):0.0;",
     "  float caus=pow(clamp(1.0-abs(r1.x+r2.y)*1.7,0.0,1.0),7.0)*uWCaus;",
     "  o.glow=uWShallow*caus*0.45;",
+    "  col=mix(col,mix(uWShallow,vec3(1.0),0.45),net);",
+    "  o.glow+=uWShallow*net*0.18;",
     "  if(uWRefr>0.5){",
     "    vec2 buv=uv*1.3+o.n.xy*0.05;",
     "    float b=texture2D(uWRip,buv).z;",
@@ -81,6 +92,16 @@ var RSWater=(function(){
     x.putImageData(id,0,0); _warpCache[key]=c; return c;
   }
 
+  // v2.9.5: the light net as a small tiling grey picture (made once per look)
+  var _netCache={};
+  function netCanvas(S){
+    var key=JSON.stringify([S.seed,S.netScale,S.waterNet]);
+    if(_netCache[key]) return _netCache[key];
+    var n=512, g=TexEngine.generateProcedural(n,Object.assign({},S,{materialPattern:"water",_part:"net"}));
+    var c=document.createElement("canvas"); c.width=c.height=n;
+    var x=c.getContext("2d"), id=x.createImageData(n,n); id.data.set(g.rgba); x.putImageData(id,0,0);
+    _netCache={}; _netCache[key]=c; return c;
+  }
   // the uniform values for a set of water settings S (from 🪨 Textures)
   function values(S){
     var W=TexEngine.waterSpec(S), L=[], M=[0,0,0,0];
@@ -94,7 +115,7 @@ var RSWater=(function(){
     return {W:W, L:L, M:M, loop:W.loop, crest:W.crest, bend:W.warp*16, height:W.height, foam:W.foam, clear:W.clear,
       refl:W.reflect?1:0, refr:W.refract?1:0, caus:W.caustics?1:0,
       grad:ns*0.11/base, ripN:ns*0.55, flipY:S.normalY?1:-1,
-      s1:W.scroll1, s2:W.scroll2, deep:S.waterDeep, shallow:S.waterShallow, foamC:S.waterFoam, sky:"#9fc6df"};
+      s1:W.scroll1, s2:W.scroll2, net:W.net, moving:W.moving?1:0, deep:S.waterDeep, shallow:S.waterShallow, foamC:S.waterFoam, sky:"#9fc6df"};
   }
 
   /* ---------- 3D: turn a MeshStandardMaterial into live water ----------
@@ -103,6 +124,8 @@ var RSWater=(function(){
   function patch(THREE, mat, S, ripTex, opts){
     var v=values(S);
     var warp=new THREE.CanvasTexture(warpCanvas(S)); warp.wrapS=warp.wrapT=THREE.RepeatWrapping;
+    var netT=new THREE.CanvasTexture(v.net>0?netCanvas(S):(function(){ var c=document.createElement("canvas"); c.width=c.height=2; return c; })());
+    netT.wrapS=netT.wrapT=THREE.RepeatWrapping;
     var U={
       uWL:{value:v.L.map(function(a){ return new THREE.Vector4(a[0],a[1],a[2],a[3]); })},
       uWM:{value:new THREE.Vector4(v.M[0],v.M[1],v.M[2],v.M[3])},
@@ -110,7 +133,7 @@ var RSWater=(function(){
       uWFoam:{value:v.foam}, uWClear:{value:v.clear}, uWRefl:{value:v.refl}, uWRefr:{value:v.refr}, uWCaus:{value:v.caus},
       uWGrad:{value:v.grad}, uWRipN:{value:v.ripN}, uWFlipY:{value:v.flipY},
       uWS1:{value:new THREE.Vector2(v.s1[0],v.s1[1])}, uWS2:{value:new THREE.Vector2(v.s2[0],v.s2[1])},
-      uWarp:{value:warp}, uWRip:{value:ripTex},
+      uWarp:{value:warp}, uWRip:{value:ripTex}, uWNet:{value:netT}, uWNetA:{value:v.net}, uWMoving:{value:v.moving},
       uWDeep:{value:new THREE.Color(v.deep)}, uWShallow:{value:new THREE.Color(v.shallow)}, uWFoamC:{value:new THREE.Color(v.foamC)},
       uWSky:{value:new THREE.Color(v.sky)}, uWDisp:{value:opts&&opts.displace?opts.displace:0},
       uWBed0:{value:new THREE.Color("#4a3e2a")}, uWBed1:{value:new THREE.Color("#7a6a4a")}
@@ -131,17 +154,17 @@ var RSWater=(function(){
     };
     mat.customProgramCacheKey=function(){ return "rs-water-"+(opts&&opts.displace?"d":"n"); };
     mat.needsUpdate=true;
-    return {uniforms:U, loop:v.W.moving?v.loop:0, set:function(t){ U.uWT.value=t%v.loop; }, dispose:function(){ warp.dispose(); }};
+    return {uniforms:U, loop:v.W.moving?v.loop:0, set:function(t){ U.uWT.value=t%v.loop; }, dispose:function(){ warp.dispose(); netT.dispose(); }};
   }
 
-  return {GLSL:GLSL, values:values, warpCanvas:warpCanvas, patch:patch, rgb:rgb, toLin:toLin};
+  return {GLSL:GLSL, values:values, warpCanvas:warpCanvas, netCanvas:netCanvas, patch:patch, rgb:rgb, toLin:toLin};
 })();
 
 /* ================= 2D: a live water background (tiled) =================
    A small WebGL canvas inside the stage background. Draws every frame while Animate (2D) is showing,
    and on demand for exports (RSWaterBG.renderAt). */
 var RSWaterBG=(function(){
-  var cv=null, gl=null, prog=null, U={}, texRip=null, texWarp=null, on=false, S=null, v=null, tile=256, ripURL=null;
+  var cv=null, gl=null, prog=null, U={}, texRip=null, texWarp=null, texNet=null, on=false, S=null, v=null, tile=256, ripURL=null;
   var VS="attribute vec2 p; void main(){ gl_Position=vec4(p,0.0,1.0); }";
   var FS="precision highp float;\n"+RSWater.GLSL+
     "\nuniform vec2 uRes; uniform float uTile;\n"+
@@ -180,7 +203,7 @@ var RSWaterBG=(function(){
     var b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     var loc=gl.getAttribLocation(prog,"p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
     ["uWL","uWM","uWT","uWLoop","uWCrest","uWBend","uWHeight","uWFoam","uWClear","uWRefl","uWRefr","uWCaus","uWGrad","uWRipN","uWFlipY",
-     "uWS1","uWS2","uWarp","uWRip","uWDeep","uWShallow","uWFoamC","uWSky","uWBed0","uWBed1","uRes","uTile"].forEach(function(n){ U[n]=gl.getUniformLocation(prog,n); });
+     "uWS1","uWS2","uWarp","uWRip","uWDeep","uWShallow","uWFoamC","uWSky","uWBed0","uWBed1","uWNet","uWNetA","uWMoving","uRes","uTile"].forEach(function(n){ U[n]=gl.getUniformLocation(prog,n); });
     return true;
   }
   function lin(hex){ var c=RSWater.rgb(hex); return [c[0],c[1],c[2]]; }   // plain canvas: no colour management, sRGB as is
@@ -196,6 +219,8 @@ var RSWaterBG=(function(){
     gl.uniform3fv(U.uWBed0,lin("#7a6a4c")); gl.uniform3fv(U.uWBed1,lin("#b8a47c"));
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texWarp); gl.uniform1i(U.uWarp,0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,texRip); gl.uniform1i(U.uWRip,1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,texNet); gl.uniform1i(U.uWNet,2);
+    gl.uniform1f(U.uWNetA,v.net); gl.uniform1f(U.uWMoving,v.moving);
   }
   function draw(tSec,w,h,dpr){
     if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
@@ -219,8 +244,10 @@ var RSWaterBG=(function(){
     S=data.S; v=RSWater.values(S); ripURL=data.rip; if(size) tile=size;
     var img=new Image();
     img.onload=function(){
-      if(texRip) gl.deleteTexture(texRip); if(texWarp) gl.deleteTexture(texWarp);
-      texRip=tex(img); texWarp=tex(RSWater.warpCanvas(S)); upload();
+      if(texRip) gl.deleteTexture(texRip); if(texWarp) gl.deleteTexture(texWarp); if(texNet) gl.deleteTexture(texNet);
+      texRip=tex(img); texWarp=tex(RSWater.warpCanvas(S));
+      var nc=document.createElement("canvas"); nc.width=nc.height=2;
+      texNet=tex(v.net>0?RSWater.netCanvas(S):nc); upload();
       on=true; cv.style.display="block";
       if(!raf) raf=requestAnimationFrame(loop);
     };

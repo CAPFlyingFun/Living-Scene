@@ -21,7 +21,7 @@ var TX_DEFAULTS={
   // v2.9.1 · 🌊 water (Living Scene only; Texture Lab ignores these)
   waterLayers:3, waveHeight:55, waveLength:25, waveDirection:30, waveSpread:70, waveCrest:30, waveWarp:55,
   rippleDensity:24, rippleStrength:45, flowSpeed:35, waterClear:35, foamAmount:15, loopSeconds:6,
-  waterDeep:"#0b3550", waterShallow:"#2f8fa8", waterFoam:"#e8f4f6",
+  waterDeep:"#0b3550", waterShallow:"#2f8fa8", waterFoam:"#e8f4f6", waterNet:0, netScale:6,
   waterReflect:false, waterRefract:false, waterCaustics:false
 };
 // slider ranges (min, max, step) — same as the Lab
@@ -33,7 +33,7 @@ var TX_RANGES={
   reliefDepth:[0,200,1], grainDensity:[12,512,1], grainAmount:[0,100,1], microSharpness:[0,100,1],
   colorContrast:[0,200,1], colorVariation:[0,100,1], colorDetail:[0,100,1],
   waterLayers:[1,4,1], waveHeight:[0,100,1], waveLength:[4,100,1], waveDirection:[0,359,1], waveSpread:[0,180,1], waveCrest:[0,100,1], waveWarp:[0,100,1],
-  rippleDensity:[4,96,1], rippleStrength:[0,100,1], flowSpeed:[0,100,1], waterClear:[0,95,1], foamAmount:[0,100,1], loopSeconds:[2,20,1]
+  rippleDensity:[4,96,1], rippleStrength:[0,100,1], waterNet:[0,100,1], netScale:[2,24,1], flowSpeed:[0,100,1], waterClear:[0,95,1], foamAmount:[0,100,1], loopSeconds:[2,20,1]
 };
 var TX_BOOL=["seamless","invertHeight","normalY","syncBatch","waterReflect","waterRefract","waterCaustics"];
 // settings that belong to one photo in a batch (Lab: conversionSettingIds)
