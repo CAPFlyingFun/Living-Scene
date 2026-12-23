@@ -8,12 +8,12 @@ importScripts("tex-engine.js");
 var store={};
 self.onmessage=function(e){
   var job=e.data, id=job.id;
-  try{
-    var out=TexEngine.handle(job,store);
+  // (v2.9.4: big exports answer asynchronously: their PNGs are written through a stream)
+  Promise.resolve().then(function(){ return TexEngine.handle(job,store); }).then(function(out){
     var transfer=[];
     Object.keys(out).forEach(function(k){ if(out[k] && out[k].buffer && transfer.indexOf(out[k].buffer)<0) transfer.push(out[k].buffer); });
     self.postMessage({id:id, ok:true, out:out}, transfer);
-  }catch(err){
+  }).catch(function(err){
     self.postMessage({id:id, ok:false, error:String(err && err.message || err)});
-  }
+  });
 };

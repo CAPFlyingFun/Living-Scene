@@ -96,32 +96,35 @@ function heightFromImage(rgba,w,h,S){
 }
 
 /* ---------- Create: classic v0.3 procedural ---------- */
-function generateClassicProcedural(size,S){
+function makeClassicRow(size,S){
   var seed=num(S,"seed"), bs=num(S,"baseScale"), bstr=num(S,"baseStrength")/100;
   var rs=num(S,"rockScale"), rstr=num(S,"rockStrength")/100;
   var ds=num(S,"detailScale"), dstr=num(S,"detailStrength")/100;
-  var height=new Float32Array(size*size), x, y;
-  for(y=0;y<size;y++){
+  var low=hexToRgb(S.lowColor),mid=hexToRgb(S.midColor),high=hexToRgb(S.highColor);
+  var lowL=num(S,"heightLow")/100, highL=Math.max(lowL+.001,num(S,"heightHigh")/100);
+  // one row y: leveled height → height[hOff..], colour → rgba[rOff..]
+  return function(y,height,hOff,rgba,rOff){
     var v=y/size;
-    for(x=0;x<size;x++){
+    for(var x=0;x<size;x++){
       var u=x/size;
       var base=fbm(u,v,bs,seed,5);
       var rock=Math.pow(ridged(u,v,rs,seed+500),2.15);
       var detail=fbm(u,v,ds,seed+1200,3);
-      var h=.5 + (base-.5)*bstr*.95 + (rock-.5)*rstr*.55 + (detail-.5)*dstr*.28;
-      height[y*size+x]=clamp(h);
+      var raw=Math.fround(clamp(.5 + (base-.5)*bstr*.95 + (rock-.5)*rstr*.55 + (detail-.5)*dstr*.28));   // (stored as Float32, like the Lab)
+      var hh=clamp((raw-lowL)/(highL-lowL)), c;   // (normalizeLevels, per pixel)
+      height[hOff+x]=hh;
+      if(hh<.55) c=mixColor(low,mid,hh/.55); else c=mixColor(mid,high,(hh-.55)/.45);
+      var micro=(raw-.5)*18;
+      var j=rOff+x*4; rgba[j]=clamp(c[0]+micro,0,255); rgba[j+1]=clamp(c[1]+micro,0,255); rgba[j+2]=clamp(c[2]+micro,0,255); rgba[j+3]=255;
     }
-  }
-  var leveled=normalizeLevels(height,num(S,"heightLow"),num(S,"heightHigh"));
-  var low=hexToRgb(S.lowColor),mid=hexToRgb(S.midColor),high=hexToRgb(S.highColor);
-  var rgba=new Uint8ClampedArray(size*size*4);
-  for(var i=0;i<leveled.length;i++){
-    var hh=leveled[i], c;
-    if(hh<.55) c=mixColor(low,mid,hh/.55); else c=mixColor(mid,high,(hh-.55)/.45);
-    var micro=(height[i]-.5)*18;
-    var j=i*4; rgba[j]=clamp(c[0]+micro,0,255); rgba[j+1]=clamp(c[1]+micro,0,255); rgba[j+2]=clamp(c[2]+micro,0,255); rgba[j+3]=255;
-  }
-  return {height:leveled, rgba:rgba};
+  };
+}
+function generateClassicProcedural(size,S){ return generateRows(size,makeClassicRow(size,S)); }
+// the whole picture, row by row (v2.9.4: the same row code also makes strips for big exports)
+function generateRows(size,row){
+  var height=new Float32Array(size*size), rgba=new Uint8ClampedArray(size*size*4);
+  for(var y=0;y<size;y++) row(y,height,y*size,rgba,y*size*4);
+  return {height:height, rgba:rgba};
 }
 
 /* ---------- Create: material patterns (periodic, deterministic) ---------- */
@@ -230,34 +233,40 @@ function waterWaves(W,u,v,t,wa,wb){
   return h/W.ampSum;
 }
 // part: "all" (default) or "ripple" (ripples only: the moving water adds its own live waves on top)
-function generateWater(size,S,part){
+function makeWaterRow(size,S,part){
   var W=waterSpec(S), seed=num(S,"seed"), limit=Math.max(2,Math.floor(size/2));
   var rip=fractalSampler(W.rippleFreq,W.rippleFreq,seed+331,4,limit,.18);
   var rip2=latticeSampler(Math.min(limit,W.rippleFreq*3),Math.min(limit,W.rippleFreq*3),seed+557,.1);
   var wa=fractalSampler(3,3,seed+71,3,64,0), wb=fractalSampler(4,4,seed+97,3,64,0);
   var deep=hexToRgb(W.deep), shallow=hexToRgb(W.shallow), foamC=hexToRgb(W.foamColor);
-  var height=new Float32Array(size*size), rgba=new Uint8ClampedArray(size*size*4);
   var onlyRipple=(part==="ripple");
-  for(var y=0;y<size;y++) for(var x=0;x<size;x++){
-    var u=(x+.5)/size, v=(y+.5)/size, i=y*size+x, j=i*4;
-    var w=onlyRipple?.5:waterWaves(W,u,v,0,wa(u,v)-.5,wb(u,v)-.5);
-    var r=rip(u,v)*.75+rip2(u,v)*.25;
-    var h=clamp(.5+(w-.5)*(onlyRipple?0:W.height)*1.6+(r-.5)*W.ripple*.9);
-    height[i]=h;
-    var c=mixColor(deep,shallow,smoothstep(.2,.9,h));
-    // foam: on the highest crests, broken up by the ripples so it streaks instead of making dots
-    var crestF=onlyRipple?0:smoothstep(.86-W.foam*.42,1.0-W.foam*.12,w+(r-.5)*.25);
-    var foam=W.foam>0?clamp(crestF*(.45+.55*smoothstep(.3,.62,r))*Math.min(1,W.foam*2.2)):0;
-    c=mixColor(c,foamC,foam);
-    rgba[j]=c[0]; rgba[j+1]=c[1]; rgba[j+2]=c[2]; rgba[j+3]=255;
-  }
-  return {height:height, rgba:rgba};
+  return function(y,height,hOff,rgba,rOff){
+    for(var x=0;x<size;x++){
+      var u=(x+.5)/size, v=(y+.5)/size, j=rOff+x*4;
+      var w=onlyRipple?.5:waterWaves(W,u,v,0,wa(u,v)-.5,wb(u,v)-.5);
+      var r=rip(u,v)*.75+rip2(u,v)*.25;
+      var h=clamp(.5+(w-.5)*(onlyRipple?0:W.height)*1.6+(r-.5)*W.ripple*.9);
+      height[hOff+x]=h;
+      var c=mixColor(deep,shallow,smoothstep(.2,.9,h));
+      // foam: on the highest crests, broken up by the ripples so it streaks instead of making dots
+      var crestF=onlyRipple?0:smoothstep(.86-W.foam*.42,1.0-W.foam*.12,w+(r-.5)*.25);
+      var foam=W.foam>0?clamp(crestF*(.45+.55*smoothstep(.3,.62,r))*Math.min(1,W.foam*2.2)):0;
+      c=mixColor(c,foamC,foam);
+      rgba[j]=c[0]; rgba[j+1]=c[1]; rgba[j+2]=c[2]; rgba[j+3]=255;
+    }
+  };
 }
+function generateWater(size,S,part){ return generateRows(size,makeWaterRow(size,S,part)); }
 
-function generateProcedural(size,S){
+// one row maker for whatever pattern S asks for (v2.9.4)
+function makeRow(size,S){
+  if(S.materialPattern==="classic") return makeClassicRow(size,S);
+  if(S.materialPattern==="water") return makeWaterRow(size,S,S._part);
+  return makePatternRow(size,S);
+}
+function generateProcedural(size,S){ return generateRows(size,makeRow(size,S)); }
+function makePatternRow(size,S){
   var pattern=S.materialPattern;
-  if(pattern==="classic") return generateClassicProcedural(size,S);
-  if(pattern==="water") return generateWater(size,S,S._part);
   var n=function(k){ return num(S,k); };
   var seed=n("seed"), sharp=n("shapeSharpness")/100, ms=n("microSharpness")/100,
     bs=n("baseStrength")/100, rs=n("rockStrength")/100, ds=n("detailStrength")/100, gs=n("grainAmount")/100,
@@ -276,10 +285,10 @@ function generateProcedural(size,S){
   var warp=latticeSampler(Math.min(limit,Math.max(2,n("baseScale")*2)),Math.min(limit,Math.max(2,n("baseScale")*2)),seed+883,.1);
   var distortion=mainCells?latticeSampler(Math.min(limit,shapeFreq*2),Math.min(limit,shapeFreq*2),seed+941,.1):null;
   var low=hexToRgb(S.lowColor), mid=hexToRgb(S.midColor), high=hexToRgb(S.highColor);
-  var height=new Float32Array(size*size), rgba=new Uint8ClampedArray(size*size*4);
   var levelLow=n("heightLow")/100, levelHigh=Math.max(levelLow+.001,n("heightHigh")/100);
-  for(var y=0;y<size;y++) for(var x=0;x<size;x++){
-    var u=(x+.5)/size, v=(y+.5)/size, i=y*size+x, j=i*4;
+  return function(y,height,hOff,rgba,rOff){
+  for(var x=0;x<size;x++){
+    var u=(x+.5)/size, v=(y+.5)/size, i=hOff+x, j=rOff+x*4;
     var broad=base(u,v), detail=fine(u,v), grain=micro(u,v);
     var p=.5, tone=detail, edge=0, g=grain, c, gap;
     if(granular){
@@ -335,7 +344,7 @@ function generateProcedural(size,S){
     var subtle=(tone-.5)*variation*23;
     rgba[j]=clamp(rgb[0]+subtle,0,255); rgba[j+1]=clamp(rgb[1]+subtle*.92,0,255); rgba[j+2]=clamp(rgb[2]+subtle*.86,0,255); rgba[j+3]=255;
   }
-  return {height:height, rgba:rgba};
+  };
 }
 
 /* ---------- the PBR maps (all RGBA byte arrays, same size as height) ---------- */
@@ -414,7 +423,146 @@ function build(job){
 /* ---------- exports: keep one full-size "master" and make one map at a time ----------
    (like the Lab: big sizes never hold all five maps in memory at once)
    job.kind: "master" → calculate + keep height (and base); "map" → one map from the kept master; "free" → drop it */
+/* ---------- v2.9.4: big exports in strips ----------
+   An 8K map is 67 million pixels; holding whole maps at once runs a phone out of memory.
+   Instead each strip of rows is worked out on its own (with a few extra rows above and below,
+   so normals and AO come out the same as the whole-picture maps), and PNG maps are written
+   straight into their files strip by strip (PngStream). Create mode only (Convert blurs the
+   whole photo at once). */
+// one strip y0..y1 of the maps in want (base RGBA, height/rough/ao grey 1 byte, normal RGB 3 bytes)
+function buildBand(size,S,row,y0,y1,want){
+  var r=want.ao?Math.max(1,Math.floor(num(S,"aoRadius"))):0, m=Math.max(want.normal?1:0,r);
+  var B=y1-y0, n=B+2*m, H=new Float32Array(n*size), C=new Uint8ClampedArray(n*size*4);
+  for(var k=0;k<n;k++){ var y=(((y0-m+k)%size)+size)%size; row(y,H,k*size,C,k*size*4); }
+  var out={};
+  if(want.base) out.base=C.slice(m*size*4,(m+B)*size*4);
+  if(want.height){ var g=new Uint8Array(B*size); for(var i=0;i<B*size;i++) g[i]=Math.round(clamp(H[m*size+i])*255); out.height=g; }
+  if(want.rough){
+    var avg=num(S,"roughness")/100, variation=num(S,"roughVariation")/100, rr=new Uint8Array(B*size);
+    for(var i2=0;i2<B*size;i2++) rr[i2]=Math.round(clamp(avg+(H[m*size+i2]-.5)*variation*.55)*255);
+    out.rough=rr;
+  }
+  if(want.normal){
+    var strength=num(S,"normalStrength")/100*(S.materialPattern!=="classic"?size/512:1), openGL=!!S.normalY;
+    var nm=new Uint8ClampedArray(B*size*3);              // (rounds exactly like normalData's array)
+    for(var yy=0;yy<B;yy++){
+      var kk=yy+m, up=(kk-1)*size, dn=(kk+1)*size, me=kk*size;
+      for(var x=0;x<size;x++){
+        var dx=(H[me+(x+1)%size]-H[me+(x-1+size)%size])*strength*2.2;
+        var dy=(H[dn+x]-H[up+x])*strength*2.2;
+        var nx=-dx, ny=openGL?-dy:dy, nz=1, len=Math.hypot(nx,ny,nz)||1; nx/=len; ny/=len; nz/=len;
+        var o=(yy*size+x)*3;
+        nm[o]=(nx*.5+.5)*255; nm[o+1]=(ny*.5+.5)*255; nm[o+2]=(nz*.5+.5)*255;
+      }
+    }
+    out.normal=nm;
+  }
+  if(want.ao){
+    var strengthA=num(S,"aoStrength")/100, w=r*2+1, T=new Float32Array(n*size);
+    for(var k2=0;k2<n;k2++){                    // across: same sliding sum as the whole-picture blur
+      var base=k2*size, sum=0, q;
+      for(q=-r;q<=r;q++) sum+=H[base+((q+size)%size)];
+      for(var x2=0;x2<size;x2++){ T[base+x2]=sum/w; sum-=H[base+((x2-r+size)%size)]; sum+=H[base+((x2+r+1)%size)]; }
+    }
+    var ao=new Uint8Array(B*size);
+    for(var y3=0;y3<B;y3++) for(var x3=0;x3<size;x3++){
+      var s2=0; for(q=-r;q<=r;q++) s2+=T[(y3+m+q)*size+x3];
+      var blur=Math.fround(s2/w), cav=Math.max(0,blur-H[(y3+m)*size+x3]);
+      ao[y3*size+x3]=Math.round(clamp(1-cav*strengthA*5.5)*255);
+    }
+    out.ao=ao;
+  }
+  return out;
+}
+
+/* PNG written row by row: rows are filtered (Paeth) and squeezed with the browser's own deflate
+   (CompressionStream), so the finished file is built without ever holding the whole picture. */
+var CRC_T=null;
+function crc32(buf,crc){
+  if(!CRC_T){ CRC_T=new Uint32Array(256); for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; CRC_T[n]=c>>>0; } }
+  crc=(crc===undefined?0xFFFFFFFF:crc);
+  for(var i=0;i<buf.length;i++) crc=CRC_T[(crc^buf[i])&255]^(crc>>>8);
+  return crc;
+}
+function pngChunk(type,data){
+  var out=new Uint8Array(12+data.length), dv=new DataView(out.buffer);
+  dv.setUint32(0,data.length);
+  for(var i=0;i<4;i++) out[4+i]=type.charCodeAt(i);
+  out.set(data,8);
+  dv.setUint32(8+data.length,(crc32(out.subarray(4,8+data.length))^0xFFFFFFFF)>>>0);
+  return out;
+}
+function PngStream(w,h,ch){
+  if(typeof CompressionStream==="undefined") throw new Error("this browser can't write big PNGs (no CompressionStream)");
+  this.w=w; this.h=h; this.ch=ch; this.prev=new Uint8Array(w*ch); this.rows=0;
+  var cs=new CompressionStream("deflate"); this.writer=cs.writable.getWriter();
+  var chunks=this.chunks=[], reader=cs.readable.getReader();
+  this.done=(async function(){ for(;;){ var r=await reader.read(); if(r.done) break; chunks.push(r.value); } })();
+}
+PngStream.prototype.add=async function(data){          // data: whole rows, ch bytes per pixel
+  var w=this.w, ch=this.ch, stride=w*ch, rows=data.length/stride, buf=new Uint8Array(rows*(stride+1)), prev=this.prev;
+  for(var y=0;y<rows;y++){
+    var o=y*(stride+1), s=y*stride; buf[o]=4;          // filter 4 = Paeth
+    for(var i=0;i<stride;i++){
+      var a=i>=ch?data[s+i-ch]:0, b=prev[i], c=i>=ch?prev[i-ch]:0, p=a+b-c, pa=Math.abs(p-a), pb=Math.abs(p-b), pc=Math.abs(p-c);
+      buf[o+1+i]=(data[s+i]-((pa<=pb&&pa<=pc)?a:(pb<=pc?b:c)))&255;
+    }
+    prev=data.subarray(s,s+stride);
+  }
+  this.prev=new Uint8Array(prev); this.rows+=rows;
+  await this.writer.ready; await this.writer.write(buf);
+};
+PngStream.prototype.finish=async function(){
+  await this.writer.close(); await this.done;
+  var ih=new Uint8Array(13), dv=new DataView(ih.buffer);
+  dv.setUint32(0,this.w); dv.setUint32(4,this.h); ih[8]=8; ih[9]=this.ch===1?0:(this.ch===3?2:6); ih[10]=0; ih[11]=0; ih[12]=0;
+  var parts=[new Uint8Array([137,80,78,71,13,10,26,10]),pngChunk("IHDR",ih)];
+  // join the compressed pieces into IDAT chunks of up to ~1 MB
+  var pend=[], plen=0, flush=function(){ if(!plen) return; var j=new Uint8Array(plen), o=0; pend.forEach(function(c){ j.set(c,o); o+=c.length; }); parts.push(pngChunk("IDAT",j)); pend=[]; plen=0; };
+  this.chunks.forEach(function(c){ pend.push(c); plen+=c.length; if(plen>1048576) flush(); });
+  flush(); this.chunks=null;
+  parts.push(pngChunk("IEND",new Uint8Array(0)));
+  return new Blob(parts,{type:"image/png"});
+};
+
+// the big-export conversation with the page: bigStart → band × N → bigFinish
+async function bigHandle(job,store){
+  if(job.kind==="bigStart"){
+    var size=job.size, S=job.S;
+    store.big={size:size, S:S, row:makeRow(size,S), png:{}, want:{}};
+    (job.png||[]).forEach(function(m){ store.big.png[m]=new PngStream(size,size,m==="normal"||m==="base"?3:1); store.big.want[m]=true; });
+    if(job.jpeg) store.big.want[job.jpeg]=true;
+    store.big.jpeg=job.jpeg||null;
+    return {ok:true};
+  }
+  if(job.kind==="band"){
+    var G=store.big; if(!G) throw new Error("big export not started");
+    var b=buildBand(G.size,G.S,G.row,job.y0,job.y1,G.want), out={};
+    for(var m in G.png){
+      var d=b[m];
+      if(m==="base"){ var rgb=new Uint8Array(d.length/4*3); for(var i=0,j=0;i<d.length;i+=4,j+=3){ rgb[j]=d[i]; rgb[j+1]=d[i+1]; rgb[j+2]=d[i+2]; } d=rgb; }
+      await G.png[m].add(d);
+    }
+    if(G.jpeg){                                         // the page fills one picture for the JPEG map
+      var src=b[G.jpeg];
+      if(G.jpeg==="base") out.rgba=src;
+      else { var ch=G.jpeg==="normal"?3:1, px=src.length/ch, rgba=new Uint8ClampedArray(px*4);
+        for(var p=0;p<px;p++){ rgba[p*4]=src[p*ch]; rgba[p*4+1]=src[p*ch+(ch>1?1:0)]; rgba[p*4+2]=src[p*ch+(ch>1?2:0)]; rgba[p*4+3]=255; }
+        out.rgba=rgba; }
+    }
+    return out;
+  }
+  if(job.kind==="bigFinish"){
+    var G2=store.big, blobs={};
+    if(G2) for(var m2 in G2.png) blobs[m2]=await G2.png[m2].finish();
+    store.big=null;
+    return {blobs:blobs};
+  }
+  if(job.kind==="bigCancel"){ store.big=null; return {}; }
+}
+
 function handle(job,store){
+  if(job.kind && job.kind.indexOf("big")===0 || job.kind==="band") return bigHandle(job,store);
   if(job.kind==="master"){
     var size=job.size, S=job.S, h, rgba, base=null;
     if(job.mode==="convert"){ rgba=job.rgba; h=heightFromImage(rgba,size,size,S); }
@@ -439,6 +587,7 @@ function handle(job,store){
 root.TexEngine={
   build:build, handle:handle, generateProcedural:generateProcedural, heightFromImage:heightFromImage,
   grayData:grayData, normalData:normalData, roughData:roughData, aoData:aoData, reliefData:reliefData,
-  hexToRgb:hexToRgb, waterSpec:waterSpec, waterWaves:waterWaves, waterWarpField:waterWarpField
+  hexToRgb:hexToRgb, waterSpec:waterSpec, waterWaves:waterWaves, waterWarpField:waterWarpField,
+  makeRow:makeRow, buildBand:buildBand, PngStream:PngStream
 };
 })(typeof self!=="undefined"?self:this);

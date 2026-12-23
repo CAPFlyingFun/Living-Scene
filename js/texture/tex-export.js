@@ -17,26 +17,33 @@ function txMapLabel(m){ return {base:"BaseColor",height:"Height",normal:TX.S.nor
 /* ---------- export panel ---------- */
 function txBuildExport(){
   var b=$("txExport"); b.innerHTML=""; txHd(b,"Export");
-  var g=txEl("div","txbtns"); b.appendChild(g);
+  // v2.9.4: picture format (Auto = JPEG for Base colour, PNG for data maps)
+  txSub(b,"Format").style.marginTop="0";
+  txFmtChips(b,txBuildExport);
+  var fn=txEl("p","hint"); fn.textContent=txFmtNote(); b.appendChild(fn);
+  var big=txIsBig();
+  var g=txEl("div","txbtns"); g.style.marginTop="10px"; b.appendChild(g);
   var add=function(label,fn,cls){ var x=txEl("button","btn"+(cls?" "+cls:""),label); x.addEventListener("click",fn); g.appendChild(x); return x; };
-  add("Base PNG",function(){ txExportMap("base","png"); },"primary");
+  var lab=function(m,t){ return t+" "+txExt(txFmtFor(m)).toUpperCase(); };
+  add(lab("base","Base"),function(){ txExportMap("base",txFmtFor("base")); },"primary");
   add("Base WebP",function(){ txExportMap("base","webp"); });
-  add("Height PNG",function(){ txExportMap("height","png"); });
-  add("Normal PNG",function(){ txExportMap("normal","png"); });
-  add("Roughness PNG",function(){ txExportMap("rough","png"); });
-  add("AO PNG",function(){ txExportMap("ao","png"); });
-  var z=txEl("button","btn primary wide","📦 All 5 maps (ZIP)"); z.style.marginTop="8px"; z.addEventListener("click",txExportZip); b.appendChild(z);
+  add(lab("height","Height"),function(){ txExportMap("height",txFmtFor("height")); });
+  add(lab("normal","Normal"),function(){ txExportMap("normal",txFmtFor("normal")); });
+  add(lab("rough","Roughness"),function(){ txExportMap("rough",txFmtFor("rough")); });
+  add(lab("ao","AO"),function(){ txExportMap("ao",txFmtFor("ao")); });
+  var z=txEl("button","btn primary wide",big?"📦 All 5 maps · one file each":"📦 All 5 maps (ZIP)"); z.style.marginTop="8px"; z.addEventListener("click",txExportZip); b.appendChild(z);
   var t=txEl("button","btn wide","🎮 Game LOD tiers ZIP · 128 → 2048"); t.style.marginTop="8px"; t.addEventListener("click",txExportTiers); b.appendChild(t);
   if(TX.mode==="convert" && TX.batch.length>1){
     var bz=txEl("button","btn wide","📚 Batch ZIP · all "+TX.batch.length+" photos"); bz.style.marginTop="8px"; bz.addEventListener("click",txExportBatch); b.appendChild(bz);
   }
   var note=txEl("div","txnote"); note.id="txExNote";
-  note.textContent="Exports use the Export size above ("+txExportSize(TX.S)+"²). LOD tiers: Ultra Low 128 · Low 256 · Medium 512 · High 1024 · Ultra 2048 Base Color"+(TxCaps.webp()?" (WebP).":" (PNG — this browser can't make WebP).")+" Data maps are always PNG.";
+  note.textContent="Exports use the Export size above ("+txExportSize(TX.S)+"²)."+(big?" Above 2K, maps are worked out strip by strip at full detail so a phone has the memory for them, and each map is its own file (tap its 📤 to save it to Photos or Files).":"")+
+    " LOD tiers: Ultra Low 128 · Low 256 · Medium 512 · High 1024 · Ultra 2048 Base Color"+(TxCaps.webp()?" (WebP).":" (PNG — this browser can't make WebP).");
   b.appendChild(note);
   var pr=txEl("div","txprog"); pr.id="txProg"; pr.innerHTML='<div class="exbar"><i id="txBar"></i></div><span id="txProgTxt"></span>';
   var cn=txEl("button","clearlink","cancel"); cn.addEventListener("click",function(){ TXE.cancel=true; TxWork.restart(); }); pr.appendChild(cn); b.appendChild(pr);
   var res=txEl("div","exresult"); res.id="txResult";
-  res.innerHTML='<div class="exprev" id="txResPrev"></div><div class="exinfo" id="txResInfo"></div>';
+  res.innerHTML='<div class="exprev" id="txResPrev"></div><div class="exinfo" id="txResInfo"></div><div id="txResList" style="display:none;margin-bottom:10px"></div>';
   var rr=txEl("div","row2"), sh=txEl("button","btn primary","📤 Share / Save"), dl=txEl("button","btn","⬇ Download");
   sh.addEventListener("click",txShareResult); dl.addEventListener("click",function(){ if(TXE.result) txDownload(TXE.result); });
   rr.appendChild(sh); rr.appendChild(dl); res.appendChild(rr); b.appendChild(res);
@@ -76,10 +83,13 @@ async function txMapCanvas(map,base,work){
   return txFromRGBA(out.data,work);
 }
 // a map at the export size (scaled from the master if needed), encoded
+// big (strip-by-strip) exports: Create mode above 2K
+function txIsBig(size){ return TX.mode==="create" && (size||txExportSize(TX.S))>TX_BIG_FROM; }
 async function txEncode(canvas,size,format){
   var scaled=null;
   try{
     if(canvas.width!==size) scaled=txResample(canvas,size);
+    if(format==="jpeg") return await txJpeg(scaled||canvas);     // v2.9.4: visually lossless JPEG
     return await txBlob(scaled||canvas,format);
   } finally { if(scaled) txRelease(scaled); }
 }
@@ -96,6 +106,7 @@ function txCurItem(){ return TX.batch[TX.active]||null; }
 
 function txExportMap(map,format,forceSize){
   var S=Object.assign({},TX.S), size=forceSize||txExportSize(S), work=Math.min(size,txMasterSize(S,size));
+  if(format!=="webp" && txIsBig(size)){ txBigRun([map],size,S); return; }
   if(!forceSize && !txGuard(size,work,function(mx){ txExportMap(map,format,mx); })) return;
   if(TX.mode==="convert" && !txCurItem()){ txExNote("Choose a photo first.",true); return; }
   var fmt=txWebpOrPng(format);
@@ -107,7 +118,7 @@ function txExportMap(map,format,forceSize){
     var c=await txMapCanvas(map,base,work);
     var blob=await txEncode(c,size,fmt);
     if(c!==base) txRelease(c); txRelease(base);
-    var name=txCurrentName()+"_"+txMapLabel(map)+"_"+size+"."+fmt;
+    var name=txCurrentName()+"_"+txMapLabel(map)+"_"+size+"."+txExt(fmt);
     txShowResult([new File([blob],name,{type:blob.type})],size+"×"+size+(work<size?" (scaled from "+work+"²)":"")+(fmt!==format?" · saved as PNG (no WebP in this browser)":""));
   });
 }
@@ -119,14 +130,15 @@ async function txAddMaterial(files,name,mode,S,img,size,folder,step){
     if(TXE.cancel) return;
     var m=TX_MAPS[i];
     step((i+1)/(TX_MAPS.length+1),name+" · "+txMapLabel(m)+" "+size+"²…"); await txPause();
-    var c=await txMapCanvas(m,base,work), blob=await txEncode(c,size,"png");
+    var f=txFmtFor(m), c=await txMapCanvas(m,base,work), blob=await txEncode(c,size,f);
     if(c!==base) txRelease(c);
-    files.push({name:(folder||"")+name+"_"+txMapLabel(m)+".png",data:new Uint8Array(await blob.arrayBuffer())});
+    files.push({name:(folder||"")+name+"_"+txMapLabel(m)+"."+txExt(f),data:new Uint8Array(await blob.arrayBuffer())});
   }
   txRelease(base);
 }
 function txExportZip(e,forceSize){
   var S=Object.assign({},TX.S), size=forceSize||txExportSize(S), work=Math.min(size,txMasterSize(S,size));
+  if(txIsBig(size)){ txBigRun(TX_MAPS.slice(),size,S); return; }     // v2.9.4: one file per map, strip by strip
   if(!forceSize && !txGuard(size,work,function(mx){ txExportZip(null,mx); })) return;
   if(TX.mode==="convert" && !txCurItem()){ txExNote("Choose a photo first.",true); return; }
   txLock(async function(){
@@ -177,15 +189,26 @@ function txExportBatch(){
 }
 
 /* ---------- result card + Share / Save ---------- */
+// v2.9.4: big maps, strip by strip
+function txBigRun(maps,size,S){
+  txLock(async function(){
+    var t0=performance.now();
+    var files=await txBigMaps(maps,size,S,function(p,t){ txProg(p*.98,t); });
+    if(TXE.cancel || !files.length) return;
+    var secs=Math.round((performance.now()-t0)/1000);
+    txShowResult(files,(files.length>1?files.length+" maps · ":"")+size+"×"+size+" · made in "+secs+" s");
+  });
+}
 function txShowResult(files,info){
   TXE.result=files;
+  if(typeof txShowFiles==="function") txShowFiles(files,info,"txResList");
   var f=files[0], prev=$("txResPrev"); prev.innerHTML="";
   if(/^image\//.test(f.type)){ var im=document.createElement("img"); im.src=URL.createObjectURL(f); prev.appendChild(im); }
   else prev.innerHTML='<div style="padding:20px;color:#aaa;font-size:13px">🗜 '+f.name+'</div>';
   var kb=files.reduce(function(a,b){ return a+b.size; },0)/1024;
   $("txResInfo").textContent=f.name+" · "+info+" · "+(kb>1024?(kb/1024).toFixed(1)+" MB":Math.round(kb)+" KB");
   $("txResult").classList.add("show");
-  txExNote("Done! Tap Share / Save to put it in Photos or Files, or send it.");
+  txExNote(files.length>1?"Done! Tap a 📤 to save one map to Photos or Files, or Share / Save for all of them at once.":"Done! Tap Share / Save to put it in Photos or Files, or send it.");
   txStatus("Export ready.");
 }
 async function txShareResult(){

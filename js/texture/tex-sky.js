@@ -168,13 +168,15 @@ function txSkySend_go(){
 /* ---------- export: panorama PNG / this view ---------- */
 function txSkyExport(b){
   txSub(b,"Export");
+  txFmtChips(b,txSkyBuild);                                   // v2.9.4: Auto (JPEG) · PNG · JPEG
   var g=txEl("div","txbtns"); b.appendChild(g);
   [[2048,"Panorama 2K"],[4096,"Panorama 4K"],[8192,"Panorama 8K"]].forEach(function(x){
     var e=txEl("button","btn"+(x[0]===4096?" primary":""),x[1]); e.addEventListener("click",function(){ txSkyPano(x[0]); }); g.appendChild(e);
   });
   var v=txEl("button","btn","This view PNG"); v.addEventListener("click",txSkyShot); g.appendChild(v);
   var note=txEl("div","txnote"); note.id="txSkyNote";
-  note.textContent="Panoramas are 2:1 (e.g. 4096 × 2048), the shape game engines use for sky domes and skyboxes. They're drawn at the current moment of the animation.";
+  note.textContent="Panoramas are 2:1 (e.g. 4096 × 2048), the shape game engines use for sky domes and skyboxes, drawn at the current moment of the animation. "+
+    (txFmtFor("sky")==="jpeg"?"JPEG: visually lossless (Sensor Studio's quality check), much smaller.":"PNG: exact, written strip by strip so big ones fit in a phone's memory.");
   b.appendChild(note);
   var res=txEl("div","exresult"); res.id="txSkyRes";
   res.innerHTML='<div class="exprev" id="txSkyResPrev"></div><div class="exinfo" id="txSkyResInfo"></div>';
@@ -191,29 +193,42 @@ function txSkyResult(file,info){
 }
 async function txSkyPano(W){
   if(TXK.busy) return;
-  var H=W/2, note=$("txSkyNote");
-  // can this device hold the finished picture? if not, the largest that works
-  if(!TxCaps.canvas(W)){ var mx=TxCaps.maxCanvas(W); note.textContent="⚠ This browser can't make a "+W+"-wide picture; making "+mx+" × "+(mx/2)+" instead."; note.classList.add("warn"); W=mx; H=W/2; }
+  var H=W/2, note=$("txSkyNote"), fmt=txFmtFor("sky");
   TXK.busy=true; $("txBusy").classList.add("show");
+  var strip=document.createElement("canvas"), P=null, out=null;
   try{
-    var t=performance.now()/1000;
-    var out=document.createElement("canvas"); out.width=W; out.height=H;
-    var ox=out.getContext("2d");
-    var strip=document.createElement("canvas"), P=RSSky.makePainter(strip);
-    var sh=512, y=0;
-    if(W>(P.maxSize||4096)) throw new Error("this device's graphics can only draw "+P.maxSize+" px wide");
+    P=RSSky.makePainter(strip);
+    if(W>(P.maxSize||4096)){ var m=P.maxSize; note.textContent="⚠ This device's graphics can draw "+m+" px wide at most; making "+m+" × "+(m/2)+"."; note.classList.add("warn"); W=m; H=W/2; }
+    // JPEG needs the whole picture once; if this browser can't hold it, write PNG strip by strip instead
+    if(fmt==="jpeg" && !TxCaps.canvas(W)){ fmt="png"; note.textContent="This browser can't hold a "+W+"-wide picture at once, so it's saved as PNG, strip by strip."; }
+    var t=performance.now()/1000, sh=256, y=0, blob, png=null, ox=null;
+    if(fmt==="png") png=new TexEngine.PngStream(W,H,3);
+    else { out=document.createElement("canvas"); out.width=W; out.height=H; ox=out.getContext("2d"); }
+    var px=new Uint8Array(W*sh*4), rgb=new Uint8Array(W*sh*3);
     while(y<H){
       var hh=Math.min(sh,H-y);
       P.draw(TXK.S,t,W,hh,{mode:"pano"},[0,y,W,H]);
-      ox.drawImage(strip,0,y);
+      if(png){
+        // read the strip back (WebGL rows come bottom-up) and add it to the PNG
+        var gl=P.gl, buf=px.subarray(0,W*hh*4); gl.readPixels(0,0,W,hh,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+        var o=rgb.subarray(0,W*hh*3);
+        for(var r=0;r<hh;r++){ var src=(hh-1-r)*W*4, dst=r*W*3; for(var x=0;x<W;x++){ o[dst+x*3]=buf[src+x*4]; o[dst+x*3+1]=buf[src+x*4+1]; o[dst+x*3+2]=buf[src+x*4+2]; } }
+        await png.add(o);
+      } else ox.drawImage(strip,0,y);
       y+=hh; txStatus("Drawing panorama… "+Math.round(y/H*100)+"%"); await txPause();
     }
-    var lose=P.gl.getExtension("WEBGL_lose_context"); if(lose) lose.loseContext();
-    var blob=await txBlob(out,"png"); txRelease(out);
-    txSkyResult(new File([blob],txCurrentName()+"_sky_"+W+"x"+H+".png",{type:"image/png"}),W+" × "+H+" panorama (equirectangular)");
+    if(png) blob=await png.finish();
+    else { txStatus("Choosing JPEG quality…"); await txPause(); blob=await txJpeg(out); }
+    var f=new File([blob],txCurrentName()+"_sky_"+W+"x"+H+"."+txExt(fmt),{type:blob.type});
+    if(blob.lsQuality) f.lsQuality=blob.lsQuality;
+    txSkyResult(f,W+" × "+H+" panorama (equirectangular)"+(blob.lsQuality?" · JPEG "+Math.round(blob.lsQuality*100)+"%":" · PNG"));
     note.classList.remove("warn");
   }catch(e){ console.error(e); note.textContent="Export failed: "+e.message+" — try a smaller size."; note.classList.add("warn"); }
-  finally{ TXK.busy=false; $("txBusy").classList.remove("show"); }
+  finally{
+    if(out) txRelease(out);
+    if(P){ var lose=P.gl.getExtension("WEBGL_lose_context"); if(lose) lose.loseContext(); }
+    TXK.busy=false; $("txBusy").classList.remove("show");
+  }
 }
 async function txSkyShot(){
   var r=$("txStage").getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,2);
